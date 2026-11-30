@@ -66,7 +66,7 @@ Have fun!  — Serdar`
     },
     privacy: {
       title: "Privacy.txt",
-      text: `This site uses no cookies. Your notes and settings are stored only in your browser's localStorage.`
+      text: `This site uses no cookies. Your notes and settings are stored only in your browser's localStorage. The name, email and message you send through the contact form are only forwarded to me by email; the site does not store them.`
     }
   },
 

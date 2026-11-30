@@ -91,7 +91,7 @@ Nasıl kullanılır:
     },
     privacy: {
       title: "Gizlilik.txt",
-      text: `Bu site çerez kullanmaz. Notların ve ayarların yalnızca tarayıcının localStorage alanında tutulur.`
+      text: `Bu site çerez kullanmaz. Notların ve ayarların yalnızca tarayıcının localStorage alanında tutulur. İletişim formundan gönderdiğin ad, e-posta ve mesaj yalnızca bana e-posta olarak iletilir; sitede saklanmaz.`
     }
   },
 
