@@ -1,5 +1,5 @@
 "use client";
-/* SerdarMail contact form. Sends via server action (Resend); falls back to mailto: if the server is not configured. App: mail. */
+/* SerdarMail contact form. Sends via server action to the admin inbox (Supabase) + optional email; never opens the mail app. App: mail. */
 import { useRef, useState, type ChangeEvent, type InputHTMLAttributes } from "react";
 import type { AppProps } from "@/lib/os-types";
 import { getContent } from "@/lib/content-i18n";
@@ -43,7 +43,6 @@ export default function Mail({ winId }: AppProps) {
   const [errors, setErrors] = useState<Errors>(NO_ERRORS);
   const [statusOverride, setStatusOverride] = useState<L | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const [sentVia, setSentVia] = useState<"server" | "mailto">("server");
   const [sending, setSending] = useState(false);
   const [formError, setFormError] = useState<L | null>(null);
   const [website, setWebsite] = useState("");
@@ -91,19 +90,6 @@ export default function Mail({ winId }: AppProps) {
     setStatusOverride(null);
   }
 
-  function openMailto(v: Values) {
-    const subject = v.subject || tr("SerdarOS 96 üzerinden mesaj", "Message via SerdarOS 96");
-    const text =
-      v.message + "\n\n— " + v.name + " <" + v.email + ">\n" + tr("(SerdarOS 96 · SerdarMail ile gönderildi)", "(Sent with SerdarOS 96 · SerdarMail)");
-    const href = "mailto:" + String(O.email || "").trim() + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(text);
-    const a = document.createElement("a");
-    a.href = href;
-    a.style.display = "none";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
-
   async function send() {
     if (sending) return;
     setFormError(null);
@@ -127,17 +113,8 @@ export default function Mail({ winId }: AppProps) {
     setSending(false);
     if (res.ok) {
       storage.set(DRAFT_KEY, null);
-      setSentVia("server");
       setSentTo(v.email);
       setStatusOverride({ tr: "Mesaj gönderildi", en: "Message sent" });
-      return;
-    }
-    if (res.code === "not-configured") {
-      openMailto(v);
-      storage.set(DRAFT_KEY, null);
-      setSentVia("mailto");
-      setSentTo(v.email);
-      setStatusOverride({ tr: "Mesaj e-posta uygulamasına aktarıldı", en: "Message handed over to your email app" });
       return;
     }
     const msg: L =
@@ -274,8 +251,8 @@ export default function Mail({ winId }: AppProps) {
             )}
             <p className="email-app__privacy">
               {tr(
-                "Gönder'e basınca mesajın, adın ve e-posta adresin yalnızca " + first + "'a e-posta olarak iletilir; başka bir yerde saklanmaz. ",
-                "When you press Send, your message, name and email are only forwarded to " + first + " by email; nothing else is stored. ",
+                "Gönder'e basınca adın, e-posta adresin ve mesajın doğrudan " + first + "'ın gelen kutusuna iletilir; başka kimseyle paylaşılmaz. ",
+                "When you press Send, your name, email and message go straight to " + first + "'s inbox and are never shared with anyone else. ",
               )}
               <button type="button" className="email-app__privacy-link" onClick={() => os.openApp("privacy")}>Privacy.txt</button>
             </p>
@@ -283,33 +260,14 @@ export default function Mail({ winId }: AppProps) {
         ) : (
           <div className="email-app__sent" role="status">
             <SvgSpan className="email-app__sent-icon" hidden svg={iconSvg("mail")} />
-            {sentVia === "server" ? (
-              <>
-                <p className="email-app__eyebrow">{tr("Posta yola çıktı!", "Mail is on its way!")}</p>
-                <h3>{tr("Mesaj gönderildi", "Message sent")}</h3>
-                <p>
-                  {tr(
-                    "Teşekkürler! " + first + " sana " + sentTo + " adresinden dönecek.",
-                    "Thanks! " + first + " will get back to you at " + sentTo + ".",
-                  )}
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="email-app__eyebrow">{tr("Giden posta hazır!", "Outgoing mail ready!")}</p>
-                <h3>{tr("Mesaj hazırlandı", "Message prepared")}</h3>
-                <p>
-                  {tr(
-                    "E-posta uygulamanda göndermeyi tamamla. " + first + " sana " + sentTo + " adresinden dönebilir.",
-                    "Finish sending it in your email app. " + first + " can get back to you at " + sentTo + ".",
-                  )}
-                </p>
-                <p className="email-app__fallback">
-                  {tr("Uygulama açılmadıysa doğrudan yaz: ", "If the app didn't open, write directly: ")}
-                  <a href={"mailto:" + (O.email || "")}>{O.email || ""}</a>
-                </p>
-              </>
-            )}
+            <p className="email-app__eyebrow">{tr("Posta yola çıktı!", "Mail is on its way!")}</p>
+            <h3>{tr("Mesaj gönderildi", "Message sent")}</h3>
+            <p>
+              {tr(
+                "Teşekkürler! " + first + " sana " + sentTo + " adresinden dönecek.",
+                "Thanks! " + first + " will get back to you at " + sentTo + ".",
+              )}
+            </p>
             <button type="button" onClick={newMessage}>{tr("Yeni mesaj yaz", "Write a new message")}</button>
           </div>
         )}

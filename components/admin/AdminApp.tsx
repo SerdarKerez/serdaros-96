@@ -10,6 +10,8 @@ import { TextsGroup } from "./groups/TextsGroup";
 import { ProjectsGroup } from "./groups/ProjectsGroup";
 import { BlogGroup } from "./groups/BlogGroup";
 import { GalleryGroup } from "./groups/GalleryGroup";
+import { Inbox, inboxErrorText } from "./Inbox";
+import type { ContactMessage, InboxError } from "@/app/admin/messages-actions";
 
 /** Toast texts are functions of `t`, so an open toast follows a language switch. */
 type Toast = { id: number; kind: "ok" | "error" | "info"; text: (t: T) => string; link?: boolean; action?: { label: (t: T) => string; run: () => void } };
@@ -33,7 +35,14 @@ const VIEWS: Record<GroupId, (p: GroupProps) => ReactNode> = {
 
 const NO_OPEN = new Set<number>();
 
-type Props = { initial: SiteData; storedKeys: string[]; email: string; loadError?: string };
+type Props = {
+  initial: SiteData;
+  storedKeys: string[];
+  email: string;
+  loadError?: string;
+  initialMessages: ContactMessage[];
+  inboxError?: { code: InboxError; detail?: string };
+};
 
 export default function AdminApp(props: Props) {
   return (
@@ -43,12 +52,19 @@ export default function AdminApp(props: Props) {
   );
 }
 
-function Editor({ initial, storedKeys, email, loadError }: Props) {
+function Editor({ initial, storedKeys, email, loadError, initialMessages, inboxError }: Props) {
   const [data, setData] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [stored, setStored] = useState(storedKeys);
-  const [group, setGroup] = useState<GroupId>("general");
+  const [group, setGroupState] = useState<GroupId>("general");
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const setGroup = (g: GroupId) => { setGroupState(g); setInboxOpen(false); };
   const { lang, setLang, t } = useAdminLang();
+  const [messages, setMessages] = useState(initialMessages);
+  const [inboxErrCode] = useState(inboxError);
+  const [inboxErrOverride, setInboxErrOverride] = useState<string | null | undefined>(undefined);
+  const inboxErr = inboxErrOverride !== undefined ? inboxErrOverride : inboxErrCode ? inboxErrorText(inboxErrCode.code, t, inboxErrCode.detail) : null;
+  const unread = messages.filter((m) => !m.read_at).length;
   const GROUPS = useMemo(() => groupsFor(t), [t]);
   const [open, setOpenState] = useState<Record<"projects" | "blog", Set<number>>>({ projects: new Set(), blog: new Set() });
   const [saving, setSaving] = useState(false);
@@ -203,21 +219,55 @@ function Editor({ initial, storedKeys, email, loadError }: Props) {
             );
           })}
         </ul>
+        <ul className="adm-side__extra">
+          <li>
+            <button
+              type="button"
+              className="adm-side__item"
+              aria-current={inboxOpen ? "page" : undefined}
+              onClick={() => setInboxOpen(true)}
+            >
+              <span className="adm-side__label">
+                {t("Gelen kutusu", "Inbox")}
+                {unread > 0 && <span className="adm-side__err adm-side__badge" aria-label={t(`${unread} okunmamış`, `${unread} unread`)}>{unread}</span>}
+              </span>
+              <span className="adm-side__hint">{t("İletişim formundan gelen mesajlar", "Messages from the contact form")}</span>
+            </button>
+          </li>
+        </ul>
         <p className="adm-side__foot">{t("Kısayol:", "Shortcut:")} <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>S</kbd> {t("kaydeder.", "saves.")}</p>
       </nav>
 
       <main className="adm-main">
         <div className="adm-mobnav">
           <label htmlFor={selectId} className="adm-field__label">{t("Bölüm", "Section")}</label>
-          <select id={selectId} className="adm-input adm-select" value={group} onChange={(e) => setGroup(e.target.value as GroupId)}>
+          <select
+            id={selectId}
+            className="adm-input adm-select"
+            value={inboxOpen ? "inbox" : group}
+            onChange={(e) => (e.target.value === "inbox" ? setInboxOpen(true) : setGroup(e.target.value as GroupId))}
+          >
             {GROUPS.map((g) => (
               <option key={g.id} value={g.id}>
                 {g.label}{dirty.includes(g.id) ? " •" : ""}{groupErrors(g.id) ? " ⚠" : ""}
               </option>
             ))}
+            <option value="inbox">{t("Gelen kutusu", "Inbox")}{unread ? ` (${unread})` : ""}</option>
           </select>
         </div>
 
+        {inboxOpen ? (
+          <div className="adm-stack">
+            <Inbox
+              messages={messages}
+              setMessages={(fn) => setMessages(fn)}
+              error={inboxErr}
+              setError={setInboxErrOverride}
+              notify={(kind, text) => toast({ kind, text })}
+            />
+          </div>
+        ) : (
+        <>
         <div className="adm-pagehead">
           <h1>{current.label}</h1>
           <p>
@@ -247,6 +297,8 @@ function Editor({ initial, storedKeys, email, loadError }: Props) {
             setOpen={(fn) => { if (openKey) setOpenState((o) => ({ ...o, [openKey]: fn(o[openKey]) })); }}
           />
         </div>
+        </>
+        )}
       </main>
 
       <footer className={"adm-savebar" + (isDirty ? " adm-savebar--dirty" : "")}>

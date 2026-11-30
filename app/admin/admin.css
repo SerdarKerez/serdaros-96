@@ -331,3 +331,30 @@ body { background: var(--adm-cream); }
 @media (prefers-reduced-motion: reduce) {
   .adm-root *, .adm-root *::before, .adm-root *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- inbox ---------- */
+.adm-side .adm-side__extra { list-style: none; margin: 14px 0 0; padding: 14px 0 0; border-top: 1px solid rgba(159, 191, 127, .25); }
+.adm-side .adm-side__badge { background: var(--adm-gold); color: var(--adm-green-900); }
+.adm-inbox { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.adm-inbox__item { border: 1px solid var(--adm-border-soft); border-radius: var(--adm-radius); background: #fff; }
+.adm-inbox__item--unread { border-color: var(--adm-border); }
+.adm-inbox__row {
+  width: 100%; display: grid; grid-template-columns: auto minmax(0, 160px) minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 10px 14px; border: 0; background: none; font: 14px var(--adm-ui); color: var(--adm-text); text-align: left; cursor: pointer;
+}
+.adm-inbox__row:hover { background: var(--adm-cream-3); }
+.adm-inbox__row:focus-visible { outline: none; box-shadow: var(--adm-focus); }
+.adm-inbox__item:not(.adm-inbox__item--unread) .adm-inbox__row { grid-template-columns: minmax(0, 160px) minmax(0, 1fr) auto; }
+.adm-inbox__item--unread .adm-inbox__from, .adm-inbox__item--unread .adm-inbox__subject { font-weight: bold; }
+.adm-inbox__from, .adm-inbox__subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-inbox__date { font-size: 12px; color: var(--adm-muted); white-space: nowrap; }
+.adm-inbox__body { padding: 4px 14px 14px; border-top: 1px solid var(--adm-border-soft); }
+.adm-inbox__meta { margin: 10px 0; font-size: 13px; color: var(--adm-muted); word-break: break-word; }
+.adm-inbox__text { margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; line-height: 1.6; }
+.adm-inbox__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.adm-inbox__delete { color: var(--adm-red); border-color: var(--adm-red); }
+@media (max-width: 640px) {
+  .adm-inbox__row, .adm-inbox__item:not(.adm-inbox__item--unread) .adm-inbox__row { grid-template-columns: auto minmax(0, 1fr); }
+  .adm-inbox__subject { grid-column: 1 / -1; }
+  .adm-inbox__date { grid-column: 1 / -1; }
+}

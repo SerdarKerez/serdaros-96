@@ -5,12 +5,22 @@ import { requireAdmin } from "@/lib/admin/auth";
 import { getSiteDataForAdmin } from "@/lib/site-data/server";
 import AdminApp from "@/components/admin/AdminApp";
 import { AdminLoading } from "@/components/admin/LoginForm";
+import { listMessages } from "@/app/admin/messages-actions";
 
 async function Editor() {
   await connection(); // always per-request (session), never prerendered
   const user = await requireAdmin();
-  const { data, storedKeys, error } = await getSiteDataForAdmin();
-  return <AdminApp initial={data} storedKeys={storedKeys} email={user.email ?? ""} loadError={error} />;
+  const [{ data, storedKeys, error }, inbox] = await Promise.all([getSiteDataForAdmin(), listMessages()]);
+  return (
+    <AdminApp
+      initial={data}
+      storedKeys={storedKeys}
+      email={user.email ?? ""}
+      loadError={error}
+      initialMessages={inbox.ok ? inbox.data : []}
+      inboxError={inbox.ok ? undefined : { code: inbox.code, detail: inbox.detail }}
+    />
+  );
 }
 
 export default function AdminPage() {
