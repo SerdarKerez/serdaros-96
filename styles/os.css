@@ -95,7 +95,6 @@ button, input, select, textarea { font: inherit; }
 .file-shortcut:focus-visible { outline-offset: -2px; background: #1c53374d; outline: 1px dotted #f4f4d1; }
 .desktop__icons .file-shortcut { width: var(--desktop-icon-width); height: var(--desktop-icon-height); pointer-events: auto; touch-action: none; min-height: 0; position: absolute; }
 .desktop__icons .file-shortcut[aria-pressed="true"] { z-index: 1; }
-.desktop__icons .file-shortcut[data-dragging="true"] { cursor: grabbing; z-index: 2; opacity: .9; }
 
 /* ───────────── Windows ───────────── */
 .desktop-window {

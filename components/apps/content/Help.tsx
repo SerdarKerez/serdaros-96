@@ -43,8 +43,8 @@ function topics(t: T, shortName: string, lang: Lang): Topic[] {
     { id: "desktop", title: t("Masaüstü", "Desktop"), icon: "computer", body: [
       t("Masaüstüne sağ tıkla: yeni not, blog ve yardım burada.",
         "Right-click the desktop for a new note, the blog and help."),
-      t("İkonları sürükleyerek yerlerini değiştirebilirsin; tarayıcı konumlarını hatırlar.",
-        "Drag icons to rearrange them; your browser remembers where you put them."),
+      t("İkonları açmak için çift tıkla (dokunmatikte tek dokun); ok tuşlarıyla aralarında gezinebilirsin.",
+        "Double-click an icon to open it (single tap on touch); use the arrow keys to move between icons."),
       t("Saat düğmesine tıklarsan küçük bir takvim açılır.", "Click the clock to open a small calendar."),
     ] },
     { id: "notes", title: t("Blog, notlar ve SerdarPad", "Blog, notes and SerdarPad"), icon: "notes", body: [
