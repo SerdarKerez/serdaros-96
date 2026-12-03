@@ -1,5 +1,5 @@
 "use client";
-/* Guest profile. App: profile. Saves via useOS().setProfile({name, avatar}). */
+/* Guest profile. App: profile. Saves via useOS().setProfile({name, avatar}) and the visitor's own desktop cat (coat + name). */
 import { useEffect, useRef, useState } from "react";
 import type { AppProps } from "@/lib/os-types";
 import { getContent } from "@/lib/content-i18n";
@@ -8,6 +8,15 @@ import { storage } from "@/lib/storage";
 import { useOS } from "@/components/os/OSContext";
 import { AVATAR_KEYS, AVATAR_LABELS, avatarSvg, isAvatar } from "./avatars";
 import { SvgSpan } from "./shared";
+import { COATS, GUEST_CAT_EVENT, GUEST_CAT_KEY, GUEST_COATS, catPreview, isCoat, type CoatId, type GuestCat } from "@/lib/cat-sprites";
+
+const CAT_NAMES: Record<CoatId, string> = { tarcin: "Tarçın", duman: "Duman", pamuk: "Pamuk", boncuk: "Boncuk", komur: "Gece" };
+type CatChoice = CoatId | "none";
+
+function readGuestCat(): GuestCat | null {
+  const g = storage.get<Partial<GuestCat> | null>(GUEST_CAT_KEY, null);
+  return g && isCoat(g.coat) && typeof g.name === "string" ? { coat: g.coat, name: g.name } : null;
+}
 
 export default function Profile({ winId, close }: AppProps) {
   const os = useOS();
@@ -18,6 +27,11 @@ export default function Profile({ winId, close }: AppProps) {
   const [avatar, setAvatar] = useState<string>(() => (isAvatar(os.profile.avatar) ? os.profile.avatar : AVATAR_KEYS[0]));
   const [name, setName] = useState<string>(() => (os.profile.saved ? os.profile.name : ""));
   const [confirming, setConfirming] = useState(false);
+  const [catChoice, setCatChoice] = useState<CatChoice>(() => {
+    if (!os.profile.saved) return "tarcin";
+    return readGuestCat()?.coat ?? "none";
+  });
+  const [catName, setCatName] = useState<string>(() => readGuestCat()?.name ?? "");
   const nameRef = useRef<HTMLInputElement>(null);
   const resetBtnRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLDivElement>(null);
@@ -37,7 +51,16 @@ export default function Profile({ winId, close }: AppProps) {
   function save() {
     const n = name.trim().slice(0, 24) || t("Misafir", "Guest");
     os.setProfile({ name: n, avatar });
-    os.notify(t("Hoş geldin, " + n + "! Profilin kaydedildi.", "Welcome, " + n + "! Your profile has been saved."));
+    let catMsg = "";
+    if (catChoice === "none") {
+      storage.set(GUEST_CAT_KEY, null);
+    } else {
+      const cn = catName.trim().slice(0, 16) || CAT_NAMES[catChoice];
+      storage.set(GUEST_CAT_KEY, { coat: catChoice, name: cn });
+      catMsg = t(" " + cn + " masaüstüne geldi, alt barda seni bekliyor.", " " + cn + " has arrived and is waiting for you above the taskbar.");
+    }
+    window.dispatchEvent(new Event(GUEST_CAT_EVENT));
+    os.notify(t("Hoş geldin, " + n + "! Profilin kaydedildi.", "Welcome, " + n + "! Your profile has been saved.") + catMsg);
     close();
   }
 
@@ -49,6 +72,8 @@ export default function Profile({ winId, close }: AppProps) {
   }
 
   const nameId = "guest-name-" + winId;
+  const catNameId = "guest-cat-name-" + winId;
+  const catGroup = "guest-cat-" + winId;
   const group = "avatar-" + winId;
 
   return (
@@ -81,6 +106,46 @@ export default function Profile({ winId, close }: AppProps) {
             </label>
           ))}
         </div>
+      </fieldset>
+
+      <fieldset className="guest-profile__cats guest-profile__pets">
+        <legend>{t("Kendi kedini seç", "Pick your own cat")}</legend>
+        <p className="guest-profile__pets-intro">
+          {t("Seçtiğin kedi alt barda Kömür'ün yanında gezecek. Sağ tıklayıp durumuna bakabilir, onu besleyebilirsin.", "Your cat will roam above the taskbar next to Kömür. Right-click it to see how it's doing and to feed it.")}
+        </p>
+        <div className="guest-profile__cat-grid guest-profile__pet-grid">
+          {GUEST_COATS.map((k) => (
+            <label key={k} className="guest-profile__cat-option">
+              <input type="radio" name={catGroup} value={k} checked={catChoice === k} onChange={() => setCatChoice(k)} />
+              <span className="guest-profile__cat-tile guest-profile__pet-tile">
+                <SvgSpan svg={catPreview(k, 44)} />
+                {COATS[k].label[lang]}
+              </span>
+            </label>
+          ))}
+          <label className="guest-profile__cat-option">
+            <input type="radio" name={catGroup} value="none" checked={catChoice === "none"} onChange={() => setCatChoice("none")} />
+            <span className="guest-profile__cat-tile guest-profile__pet-tile">
+              <span className="guest-profile__pet-none" aria-hidden="true">✕</span>
+              {t("Kedisiz", "No cat")}
+            </span>
+          </label>
+        </div>
+        {catChoice !== "none" && (
+          <div className="guest-profile__name guest-profile__pet-name">
+            <label htmlFor={catNameId}>{t("Kedinin adı", "Your cat's name")}</label>
+            <input
+              id={catNameId}
+              type="text"
+              maxLength={16}
+              placeholder={CAT_NAMES[catChoice]}
+              autoComplete="off"
+              value={catName}
+              onChange={(e) => setCatName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } }}
+            />
+          </div>
+        )}
       </fieldset>
 
       <div className="guest-profile__name">
@@ -117,8 +182,8 @@ export default function Profile({ winId, close }: AppProps) {
           <h4>{t("Her şey sıfırlansın mı?", "Reset everything?")}</h4>
           <p>
             {t(
-              "Misafir profilin, notların, mesaj taslağın ve oyun skorların bu cihazdan silinecek. Bu işlem geri alınamaz.",
-              "Your guest profile, notes, message draft and game scores will be deleted from this device. This can't be undone.",
+              "Misafir profilin, kedin, notların, mesaj taslağın ve oyun skorların bu cihazdan silinecek. Bu işlem geri alınamaz.",
+              "Your guest profile, your cat, notes, message draft and game scores will be deleted from this device. This can't be undone.",
             )}
           </p>
           <div className="guest-profile__reset-actions">

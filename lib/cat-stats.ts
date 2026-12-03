@@ -1,9 +1,10 @@
-/* Kömür's stats, stored per visitor in localStorage ("serdaros-cat").
+/* Desktop cat stats, stored per visitor in localStorage ("serdaros-cat" for Kömür, "serdaros-cat-guest" for the visitor's cat).
    Satiety drops with real elapsed time (also while the site is closed); the visitor gets
    one food every FOOD_EVERY_MS and can feed it from the stats panel. */
 import { storage } from "@/lib/storage";
 
-const KEY = "cat";
+export const KOMUR_KEY = "cat";
+export const GUEST_STATS_KEY = "cat-guest";
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 
@@ -28,8 +29,8 @@ export type CatStats = {
   foodReady: boolean;
 };
 
-function load(now: number): Saved {
-  const s = storage.get<Partial<Saved> | null>(KEY, null);
+function load(key: string, now: number): Saved {
+  const s = storage.get<Partial<Saved> | null>(key, null);
   if (!s || typeof s.at !== "number" || typeof s.satiety !== "number") {
     return { born: now, satiety: FIRST_SATIETY, at: now, feeds: 0, lastFed: null, nextFood: now, pets: [] };
   }
@@ -62,28 +63,28 @@ function view(s: Saved, now: number): CatStats {
   };
 }
 
-export function readCat(now = Date.now()): CatStats {
-  const s = load(now);
-  if (!storage.get(KEY, null)) storage.set(KEY, s); // remember the birthday
+export function readCat(key: string, now = Date.now()): CatStats {
+  const s = load(key, now);
+  if (!storage.get(key, null)) storage.set(key, s); // remember the birthday
   return view(s, now);
 }
 
 export type FeedResult = "fed" | "no-food" | "full";
 
-export function feedCat(now = Date.now()): { result: FeedResult; stats: CatStats } {
-  const s = load(now);
+export function feedCat(key: string, now = Date.now()): { result: FeedResult; stats: CatStats } {
+  const s = load(key, now);
   const cur = satietyAt(s, now);
   if (now < s.nextFood) return { result: "no-food", stats: view(s, now) };
   if (cur >= 99.5) return { result: "full", stats: view(s, now) };
   const next: Saved = { ...s, satiety: clamp(cur + FOOD_VALUE), at: now, feeds: s.feeds + 1, lastFed: now, nextFood: now + FOOD_EVERY_MS };
-  storage.set(KEY, next);
+  storage.set(key, next);
   return { result: "fed", stats: view(next, now) };
 }
 
 /** A click on the cat counts as petting (raises happiness for an hour). */
-export function petCat(now = Date.now()): void {
-  const s = load(now);
-  storage.set(KEY, { ...s, pets: [...s.pets, now].slice(-20) });
+export function petCat(key: string, now = Date.now()): void {
+  const s = load(key, now);
+  storage.set(key, { ...s, pets: [...s.pets, now].slice(-20) });
 }
 
 export type HungerLevel = "full" | "peckish" | "hungry" | "starving";

@@ -18,12 +18,12 @@ function mmss(ms: number) {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
-type Props = { name: string; left: number; bottom: number; onClose: () => void; onFed: () => void; returnFocus: () => void };
+type Props = { name: string; storeKey: string; left: number; bottom: number; onClose: () => void; onFed: () => void; returnFocus: () => void };
 
-export default function CatStats({ name, left, bottom, onClose, onFed, returnFocus }: Props) {
+export default function CatStats({ name, storeKey, left, bottom, onClose, onFed, returnFocus }: Props) {
   const { lang, t } = useLang();
   const [now, setNow] = useState(() => Date.now());
-  const [stats, setStats] = useState<Stats>(() => readCat());
+  const [stats, setStats] = useState<Stats>(() => readCat(storeKey));
   const [note, setNote] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const feedRef = useRef<HTMLButtonElement>(null);
@@ -32,10 +32,10 @@ export default function CatStats({ name, left, bottom, onClose, onFed, returnFoc
     const id = window.setInterval(() => {
       const n = Date.now();
       setNow(n);
-      setStats(readCat(n));
+      setStats(readCat(storeKey, n));
     }, 1000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [storeKey]);
 
   useEffect(() => {
     feedRef.current?.focus({ preventScroll: true });
@@ -54,7 +54,7 @@ export default function CatStats({ name, left, bottom, onClose, onFed, returnFoc
   }, [onClose, returnFocus]);
 
   function feed() {
-    const { result, stats: s } = feedCat();
+    const { result, stats: s } = feedCat(storeKey);
     setStats(s);
     setNow(Date.now());
     if (result === "fed") {
@@ -113,13 +113,6 @@ export default function CatStats({ name, left, bottom, onClose, onFed, returnFoc
             <span className={"cat-stats__fill cat-stats__fill--" + lvl.cls} style={{ width: stats.hunger + "%" }} />
           </span>
           <b>{stats.hunger}%</b>
-        </div>
-        <div className="cat-stats__row">
-          <span>{t("Tokluk", "Fullness")}</span>
-          <span className="cat-stats__bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={stats.satiety} aria-label={t("Tokluk", "Fullness")}>
-            <span className="cat-stats__fill" style={{ width: stats.satiety + "%" }} />
-          </span>
-          <b>{stats.satiety}%</b>
         </div>
         <div className="cat-stats__row">
           <span>{t("Mutluluk", "Happiness")}</span>

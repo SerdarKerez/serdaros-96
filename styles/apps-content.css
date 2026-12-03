@@ -370,3 +370,12 @@
   .project-card__content { padding: 14px; }
   .project-card__meta { grid-template-columns: 72px minmax(0, 1fr); }
 }
+
+/* guest profile: own cat picker */
+.guest-profile__pets-intro { margin: 0 0 8px; font-size: 12px; color: #657354; }
+.guest-profile__pet-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.guest-profile__pet-tile svg { width: 44px; height: 27px; image-rendering: pixelated; }
+.guest-profile__pet-tile { justify-content: flex-end; min-height: 62px; }
+.guest-profile__pet-none { display: grid; place-items: center; width: 27px; height: 27px; font-size: 16px; color: #8a9578; }
+.guest-profile__pet-name { margin-top: 10px; }
+@media (width <= 460px) { .guest-profile__pet-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
