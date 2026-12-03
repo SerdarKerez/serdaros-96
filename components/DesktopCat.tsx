@@ -2,13 +2,14 @@
 /* SerdarOS 96 — desktop cats. Kömür (the site's black cat) plus the visitor's own cat, chosen and named
    in the guest profile. Each cat walks along the desktop floor (just above the taskbar), sits, grooms,
    yawns, stretches, naps and talks in a speech bubble. Click = pet (hearts + a line), right click /
-   long press / Shift+F10 = stats panel (hunger, happiness, feeding). The layer ignores pointer events;
+   long press / Shift+F10 = stats panel (hunger, happiness, feeding). Drag a cat onto a window and it sits
+   there (following the window); when the window closes or minimizes it falls back down. The layer ignores pointer events;
    only the sprite button is clickable. */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useOS } from "@/components/os/OSContext";
 import { useLang, type L } from "@/lib/i18n";
 import { GUEST_STATS_KEY, KOMUR_KEY, hungerLevel, petCat, readCat } from "@/lib/cat-stats";
-import { GUEST_CAT_EVENT, GUEST_CAT_KEY, W, framesFor, isCoat, type CoatId, type Frame, type GuestCat } from "@/lib/cat-sprites";
+import { GUEST_CAT_EVENT, GUEST_CAT_KEY, H, W, framesFor, isCoat, type CoatId, type Frame, type GuestCat } from "@/lib/cat-sprites";
 import CatStats from "./CatStats";
 
 const KOMUR = "Kömür";
@@ -102,11 +103,48 @@ export default function DesktopCat() {
   );
 }
 
-type Mode = "sit" | "walk" | "jump" | "groom" | "sleep" | "yawn" | "stretch" | "eat";
+/* ---------- drag & drop / window perching lines ---------- */
+const PICKUP_QUIPS: L[] = [
+  { tr: "Hey! Nereye götürüyorsun beni?", en: "Hey! Where are you taking me?" },
+  { tr: "Miyav! Yükseklik korkum var!", en: "Meow! I'm scared of heights!" },
+  { tr: "Tamam, taşı… ama sakın düşürme.", en: "Fine, carry me… just don't drop me." },
+  { tr: "Uçuyorum! Wheee!", en: "I'm flying! Wheee!" },
+  { tr: "Ense kökümden tutma, ben kedi yavrusu değilim!", en: "Not by the scruff, I'm not a kitten!" },
+];
+const PERCH_QUIPS: L[] = [
+  { tr: "Buradan manzara harika!", en: "The view from up here is great!" },
+  { tr: "Yüksekten her şeyi görüyorum. Bug'ları da.", en: "I can see everything from up here. Bugs too." },
+  { tr: "Bu pencerenin üstü sıcakmış, burada kalıyorum.", en: "This window is warm, I'm staying here." },
+  { tr: "Atlamam, merak etme… belki.", en: "I won't jump, don't worry… probably." },
+];
+const perchOn = (title: string): L => ({ tr: `"${title}" artık benim tahtım.`, en: `"${title}" is my throne now.` });
+const FALL_QUIPS: L[] = [
+  { tr: "Ayy! Pencere nereye gitti?!", en: "Whoa! Where did the window go?!" },
+  { tr: "Kim kapattı o pencereyi?!", en: "Who closed that window?!" },
+  { tr: "Bir dahakine haber ver, miyav!", en: "Warn me next time, meow!" },
+  { tr: "Dört ayak üstüne düştüm, tabii ki.", en: "Landed on all fours, obviously." },
+];
+const LAND_QUIPS: L[] = [
+  { tr: "Pat! Dört ayak üstü.", en: "Thud! All four paws." },
+  { tr: "Yere sağ salim indim. On üzerinden on.", en: "Landed safely. Ten out of ten." },
+  { tr: "Bir daha yapalım mı?", en: "Shall we do that again?" },
+];
+const QUAKE_QUIPS: L[] = [
+  { tr: "Deprem mi var?! Pencere sallanıyor!", en: "Earthquake?! The window is shaking!" },
+  { tr: "Yavaş sür, arkada kedi var!", en: "Drive slowly, there's a cat on board!" },
+];
+const HOP_DOWN: L[] = [
+  { tr: "Hop! Aşağı iniyorum.", en: "Hop! Coming down." },
+  { tr: "Burası sıkıcılaştı, aşağıdayım.", en: "It got boring up here, I'm going down." },
+];
+
+type Mode = "sit" | "walk" | "jump" | "groom" | "sleep" | "yawn" | "stretch" | "eat" | "drag" | "fall";
 const SPEED = 46;
+const GRAVITY = 2200;
 const pickL = (arr: L[]) => arr[Math.floor(Math.random() * arr.length)];
 
 type CatProps = { name: string; coat: CoatId; storeKey: string; quips: L[]; startAt: number; guest?: boolean };
+type DragApi = { start: () => void; move: (cx: number, cy: number) => void; end: (cx: number, cy: number) => void };
 
 function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
   const { lang, t } = useLang();
@@ -122,15 +160,22 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
   const [jumping, setJumping] = useState(false);
   const [sleeping, setSleeping] = useState(false);
   const [eating, setEating] = useState(false);
+  const [held, setHeld] = useState(false);
+  const [falling, setFalling] = useState(false);
+  const [landing, setLanding] = useState(0);
+  const [up, setUp] = useState(false);
   const [bubble, setBubble] = useState<{ id: number; text: string } | null>(null);
   const [bubbleSide, setBubbleSide] = useState<"mid" | "left" | "right">("mid");
+  const [bubbleBelow, setBubbleBelow] = useState(false);
   const [hearts, setHearts] = useState<number[]>([]);
   const [panel, setPanel] = useState<{ left: number; bottom: number } | null>(null);
 
   const clickRef = useRef<() => void>(() => {});
   const eatRef = useRef<() => void>(() => {});
+  const dragApi = useRef<DragApi>({ start() {}, move() {}, end() {} });
   const pausedRef = useRef(false);
-  const longPress = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean }>({ x: 0, y: 0, fired: false });
+  const press = useRef<{ pid: number; x: number; y: number; dragging: boolean; timer?: ReturnType<typeof setTimeout>; longFired: boolean } | null>(null);
+  const suppressClick = useRef(false);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const say = useCallback((l: L, ms = 3800) => {
@@ -146,11 +191,12 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
 
   const openStats = useCallback(() => {
     const r = btnRef.current?.getBoundingClientRect();
-    const tb = document.querySelector(".taskbar");
-    const tbH = tb ? tb.getBoundingClientRect().height : 48;
     const w = Math.min(300, window.innerWidth - 16);
     const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
-    setPanel({ left: Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2))), bottom: Math.round(tbH + 56) });
+    const catTop = r ? r.top : window.innerHeight - 100;
+    // above the cat; on a high window there may be no room, then keep it on screen
+    const bottom = Math.max(8, Math.min(window.innerHeight - catTop + 12, window.innerHeight - 360));
+    setPanel({ left: Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2))), bottom: Math.round(bottom) });
   }, []);
   const closeStats = useCallback(() => setPanel(null), []);
   const focusCat = useCallback(() => btnRef.current?.focus({ preventScroll: true }), []);
@@ -163,12 +209,16 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
     if (!layer || !btn) return;
     const reduced = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
-    let x = 0, dir = 1, target = 0, mode: Mode = "sit", modeUntil = 0, modeT0 = 0, jumpY = 0;
+    // x: left edge (viewport px). y: height of the cat's feet above the desktop floor (px).
+    let x = 0, y = 0, vy = 0, dir = 1, target = 0, mode: Mode = "sit", modeUntil = 0, modeT0 = 0, jumpY = 0;
     let frame: Frame = "sit", stepAcc = 0, legs = 0, raf: number | null = null, last = 0, nextQuip = 0, lastQuip = -1;
-    let lastDirLeft = false, lastSide = "mid";
+    let lastDirLeft = false, lastSide = "mid", lastUp = false, lastBelow = false;
     let nextChat = performance.now() + 15000 + Math.random() * 25000;
-    let lastBeg = 0;
+    let lastBeg = 0, lastQuake = 0, fallStartY = 0;
+    // the window the cat is sitting on (null = desktop floor)
+    let perch: { el: HTMLElement; relX: number; lx: number; ly: number } | null = null;
     let jumpTimer: ReturnType<typeof setTimeout> | undefined;
+    let landTimer: ReturnType<typeof setTimeout> | undefined;
     let alive = true;
 
     const isHungry = () => {
@@ -180,7 +230,20 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       const h = tb && tb.getBoundingClientRect().height;
       return h && h < 200 ? h : 48;
     }
+    const floorTop = () => window.innerHeight - floorBottom();
     const maxX = () => Math.max(0, window.innerWidth - W - 4);
+    /** Visible window rect, or null if closed / minimized. */
+    function winRect(el: HTMLElement): DOMRect | null {
+      if (!el.isConnected || el.hidden) return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    }
+    /** y for feet resting on top of a window (maximized windows: sit on the title bar). */
+    const surfaceY = (r: DOMRect) => floorTop() - Math.max(r.top, H + 2);
+    const bounds = (): [number, number] => {
+      const r = perch && winRect(perch.el);
+      return r ? [Math.max(0, r.left), Math.max(Math.max(0, r.left), Math.min(maxX(), r.right - W))] : [0, maxX()];
+    };
     function setFrame(f: Frame) {
       if (f === frame) return;
       frame = f;
@@ -189,17 +252,51 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
     function setMode(m: Mode, now: number, dur: number) {
       if (mode === "sleep" && m !== "sleep") setSleeping(false);
       if (mode === "eat" && m !== "eat") setEating(false);
+      if (mode === "drag" && m !== "drag") setHeld(false);
+      if (mode === "fall" && m !== "fall") setFalling(false);
       mode = m; modeT0 = now; modeUntil = now + dur;
       if (m === "sleep") setSleeping(true);
       if (m === "eat") setEating(true);
+      if (m === "drag") setHeld(true);
+      if (m === "fall") setFalling(true);
     }
     function place() {
       layer!.style.bottom = floorBottom() + "px";
-      btn!.style.transform = "translate3d(" + Math.round(x) + "px," + Math.round(-jumpY) + "px,0)";
+      btn!.style.transform = "translate3d(" + Math.round(x) + "px," + Math.round(-(y + jumpY)) + "px,0)";
       const left = dir < 0;
       if (left !== lastDirLeft) { lastDirLeft = left; setDirLeft(left); }
       const side = x < 90 ? "left" : x > window.innerWidth - W - 110 ? "right" : "mid";
       if (side !== lastSide) { lastSide = side; setBubbleSide(side as "mid" | "left" | "right"); }
+      const isUp = y > 1 || mode === "drag" || mode === "fall";
+      if (isUp !== lastUp) { lastUp = isUp; setUp(isUp); }
+      // near the top of the screen the bubble goes below the cat
+      const below = floorTop() - y - H < 80;
+      if (below !== lastBelow) { lastBelow = below; setBubbleBelow(below); }
+    }
+    function land(now: number, onto: HTMLElement | null) {
+      const height = fallStartY - y;
+      vy = 0;
+      setMode("sit", now, 1600 + Math.random() * 1500);
+      if (!(reduced && reduced.matches)) {
+        setLanding(Date.now());
+        clearTimeout(landTimer);
+        landTimer = setTimeout(() => setLanding(0), 450);
+      }
+      if (onto) {
+        const r = winRect(onto)!;
+        perch = { el: onto, relX: x - r.left, lx: r.left, ly: r.top };
+        const title = onto.getAttribute("aria-label");
+        say(title && Math.random() < 0.5 ? perchOn(title) : pickL(PERCH_QUIPS));
+      } else if (height > 140) {
+        say(pickL(LAND_QUIPS));
+      }
+    }
+    function startFall(now: number, quip?: L[]) {
+      perch = null;
+      jumpY = 0;
+      fallStartY = y;
+      setMode("fall", now, Infinity);
+      if (quip) say(pickL(quip));
     }
     function decide(now: number) {
       if (reduced && reduced.matches) { setMode("sit", now, 4000); return; }
@@ -215,18 +312,26 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
         else setMode("sit", now, 1500 + Math.random() * 2000);
         return;
       }
+      // on a window: now and then hop down to the floor
+      if (perch && r < 0.07) {
+        vy = -320;
+        startFall(now, HOP_DOWN);
+        return;
+      }
       // hungry cats nap less and wander more (looking for food)
       const table: [Mode, number][] = hungry
         ? [["sit", 0.4], ["walk", 0.4], ["groom", 0.05], ["yawn", 0.05], ["stretch", 0.05], ["sleep", 0.05]]
         : [["sit", 0.28], ["walk", 0.34], ["groom", 0.13], ["yawn", 0.07], ["stretch", 0.08], ["sleep", 0.1]];
+      const r2 = Math.random();
       let acc = 0, pick: Mode = "sit";
-      for (const [m, p] of table) { acc += p; if (r < acc) { pick = m; break; } }
+      for (const [m, p] of table) { acc += p; if (r2 < acc) { pick = m; break; } }
       if (pick === "walk" && mode === "walk") pick = "sit";
       if (pick === "walk") {
-        const mx = maxX();
-        const dist = 80 + Math.random() * Math.min(420, mx);
-        const goRight = x < 40 ? true : x > mx - 40 ? false : Math.random() < 0.5;
-        target = Math.max(0, Math.min(mx, x + (goRight ? dist : -dist)));
+        const [lo, hi] = bounds();
+        if (hi - lo < 20) { setMode("sit", now, 2500); return; }
+        const dist = 60 + Math.random() * Math.min(420, hi - lo);
+        const goRight = x < lo + 40 ? true : x > hi - 40 ? false : Math.random() < 0.5;
+        target = Math.max(lo, Math.min(hi, x + (goRight ? dist : -dist)));
         dir = target >= x ? 1 : -1;
         setMode("walk", now, Infinity);
       } else if (pick === "groom") setMode("groom", now, 2400 + Math.random() * 1800);
@@ -235,16 +340,57 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       else if (pick === "sleep") setMode("sleep", now, 9000 + Math.random() * 9000);
       else setMode("sit", now, 1700 + Math.random() * 3800);
     }
+    /** Window tops the falling cat crosses this frame (feet from prevBottom to newBottom, viewport px). */
+    function findLanding(prevBottom: number, newBottom: number): { el: HTMLElement; top: number } | null {
+      const cx = x + W / 2;
+      let best: { el: HTMLElement; top: number } | null = null;
+      document.querySelectorAll<HTMLElement>(".desktop-window").forEach((el) => {
+        const r = winRect(el);
+        if (!r || cx < r.left + 6 || cx > r.right - 6) return;
+        const top = Math.max(r.top, H + 2);
+        if (top >= prevBottom - 0.5 && top <= newBottom && (!best || top < best.top)) best = { el, top };
+      });
+      return best;
+    }
     function tick(ts: number) {
       raf = null;
       if (!alive) return;
-      const dt = last ? Math.min(0.1, (ts - last) / 1000) : 0;
+      const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0;
       last = ts;
       const now = performance.now();
       const still = !!(reduced && reduced.matches);
       if (pausedRef.current && mode === "walk") setMode("sit", now, 1000);
 
-      if (mode === "jump") {
+      // follow the window we sit on; fall if it was closed or minimized
+      if (perch && mode !== "drag") {
+        const r = winRect(perch.el);
+        if (!r) {
+          startFall(now, FALL_QUIPS);
+        } else {
+          if ((Math.abs(r.left - perch.lx) > 2 || Math.abs(r.top - perch.ly) > 2) && now - lastQuake > 9000 && mode !== "sleep") {
+            lastQuake = now;
+            say(pickL(QUAKE_QUIPS), 2600);
+          }
+          perch.lx = r.left; perch.ly = r.top;
+          x = r.left + perch.relX;
+          y = surfaceY(r);
+          if (y < 0) y = 0;
+        }
+      }
+
+      if (mode === "drag") {
+        setFrame(Math.floor(now / 180) % 2 ? "walkB" : "walkA");
+      } else if (mode === "fall") {
+        vy += GRAVITY * dt;
+        const ft = floorTop();
+        const prevBottom = ft - y;
+        y -= vy * dt;
+        const newBottom = ft - y;
+        setFrame("walkB");
+        const hit = vy > 0 ? findLanding(prevBottom, newBottom) : null;
+        if (hit) { y = ft - hit.top; land(now, hit.el); }
+        else if (y <= 0) { y = 0; land(now, null); }
+      } else if (mode === "jump") {
         const k = (now - modeT0) / 520;
         if (k >= 1) { jumpY = 0; setMode("sit", now, 1500); }
         else jumpY = 4 * 34 * k * (1 - k);
@@ -277,9 +423,15 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       // now and then the cat says something on its own
       if (now >= nextChat) {
         nextChat = now + 25000 + Math.random() * 35000;
-        if (mode !== "sleep" && !pausedRef.current && Math.random() < 0.45) say(pickL(isHungry() ? HUNGRY_QUIPS : quipsRef.current));
+        if (mode !== "sleep" && mode !== "drag" && mode !== "fall" && !pausedRef.current && Math.random() < 0.45) {
+          say(pickL(isHungry() ? HUNGRY_QUIPS : perch && Math.random() < 0.4 ? PERCH_QUIPS : quipsRef.current));
+        }
       }
-      x = Math.max(0, Math.min(maxX(), x));
+      if (mode !== "drag" && mode !== "fall") {
+        const [lo, hi] = bounds();
+        x = Math.max(lo, Math.min(hi, x));
+        if (perch) { const r = winRect(perch.el); if (r) perch.relX = x - r.left; }
+      }
       place();
       loop();
     }
@@ -290,6 +442,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
 
     clickRef.current = () => {
       const now = performance.now();
+      if (mode === "drag" || mode === "fall") return;
       petCat(storeKey);
       if (mode === "sleep") {
         setMode("stretch", now, 1500);
@@ -313,14 +466,60 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       say(list[i]);
     };
     eatRef.current = () => {
+      if (mode === "drag" || mode === "fall") return;
       const now = performance.now();
       jumpY = 0;
       setMode("eat", now, reduced && reduced.matches ? 1500 : 3200);
       addHearts();
     };
+    dragApi.current = {
+      start() {
+        const now = performance.now();
+        perch = null;
+        jumpY = 0;
+        vy = 0;
+        setMode("drag", now, Infinity);
+        say(pickL(PICKUP_QUIPS), 2600);
+      },
+      move(cx, cy) {
+        const ft = floorTop();
+        x = Math.max(0, Math.min(maxX(), cx - W / 2));
+        y = Math.max(0, Math.min(ft - H, ft - (cy + H / 2)));
+        place();
+      },
+      end(cx, cy) {
+        const now = performance.now();
+        // dropped onto a window? Pick the topmost window under the pointer.
+        let win: HTMLElement | null = null;
+        for (const el of document.elementsFromPoint(cx, cy)) {
+          if (el.closest(".scat")) continue;
+          win = (el as HTMLElement).closest<HTMLElement>(".desktop-window");
+          break;
+        }
+        const r = win && winRect(win);
+        if (win && r) {
+          const feet = floorTop() - y;
+          const top = Math.max(r.top, H + 2);
+          if (feet > top) {
+            // dropped onto the window body: climb onto its top edge with a hop
+            x = Math.max(r.left, Math.min(r.right - W, x));
+            y = Math.max(0, surfaceY(r));
+            fallStartY = y;
+            land(now, win);
+            setMode("jump", now, 520);
+            return;
+          }
+        }
+        startFall(now);
+      },
+    };
 
     function onVis() { last = 0; loop(); }
-    function onResize() { x = Math.min(x, maxX()); place(); }
+    function onResize() {
+      x = Math.min(x, maxX());
+      if (!perch && mode !== "drag") y = Math.min(y, Math.max(0, floorTop() - H));
+      place();
+    }
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("resize", onResize);
 
@@ -333,33 +532,51 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       alive = false;
       if (raf) cancelAnimationFrame(raf);
       clearTimeout(jumpTimer);
+      clearTimeout(landTimer);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("resize", onResize);
       clickRef.current = () => {};
       eatRef.current = () => {};
+      dragApi.current = { start() {}, move() {}, end() {} };
     };
   }, [storeKey, startAt, say, addHearts]);
 
-  const clearLongPress = () => { clearTimeout(longPress.current.timer); longPress.current.timer = undefined; };
+  const endPress = () => {
+    const p = press.current;
+    if (p) clearTimeout(p.timer);
+    press.current = null;
+  };
+
+  const cls =
+    "scat__cat" +
+    (jumping ? " scat__cat--jump" : "") +
+    (held ? " scat__cat--held" : "") +
+    (falling ? " scat__cat--falling" : "") +
+    (landing ? " scat__cat--land" : "");
 
   return (
-    <div className={"scat" + (guest ? " scat--guest" : "")} ref={layerRef}>
+    <div className={"scat" + (guest ? " scat--guest" : "") + (up ? " scat--up" : "")} ref={layerRef}>
       <button
         type="button"
         ref={btnRef}
-        className={"scat__cat" + (jumping ? " scat__cat--jump" : "")}
-        aria-label={name + (guest ? t(" — senin kedin", " — your cat") : t(" — masaüstü kedisi", " — the desktop cat")) + t(" (durum için sağ tık veya Shift+F10)", " (right-click or Shift+F10 for stats)")}
+        className={cls}
+        aria-label={
+          name +
+          (guest ? t(" — senin kedin", " — your cat") : t(" — masaüstü kedisi", " — the desktop cat")) +
+          t(" (sürükleyip pencerelerin üstüne bırakabilirsin; durum için sağ tık veya Shift+F10)", " (drag it onto a window; right-click or Shift+F10 for stats)")
+        }
         aria-haspopup="dialog"
         aria-expanded={panel != null}
         onClick={(e) => {
           e.stopPropagation();
-          if (longPress.current.fired) { longPress.current.fired = false; return; }
+          if (suppressClick.current) { suppressClick.current = false; return; }
           clickRef.current();
         }}
         onDoubleClick={(e) => e.stopPropagation()}
         onContextMenu={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (press.current?.dragging) return;
           if (panel) closeStats(); else openStats();
         }}
         onKeyDown={(e) => {
@@ -370,24 +587,53 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
           }
         }}
         onPointerDown={(e) => {
-          if (e.pointerType !== "touch") return;
-          const lp = longPress.current;
-          lp.fired = false;
-          lp.x = e.clientX;
-          lp.y = e.clientY;
-          clearTimeout(lp.timer);
-          lp.timer = setTimeout(() => { lp.fired = true; openStats(); }, 550);
+          if (e.button !== 0) return;
+          suppressClick.current = false;
+          const p = { pid: e.pointerId, x: e.clientX, y: e.clientY, dragging: false, longFired: false } as NonNullable<typeof press.current>;
+          press.current = p;
+          // capture right away: the cat may walk out from under the pointer before the drag starts
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* noop */ }
+          if (e.pointerType === "touch") {
+            p.timer = setTimeout(() => {
+              if (press.current === p && !p.dragging) { p.longFired = true; suppressClick.current = true; openStats(); }
+            }, 550);
+          }
         }}
         onPointerMove={(e) => {
-          const lp = longPress.current;
-          if (lp.timer && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) clearLongPress();
+          const p = press.current;
+          if (!p || e.pointerId !== p.pid) return;
+          if (!p.dragging) {
+            if (p.longFired || Math.hypot(e.clientX - p.x, e.clientY - p.y) < 6) return;
+            p.dragging = true;
+            clearTimeout(p.timer);
+            if (panel) closeStats();
+            dragApi.current.start();
+          }
+          dragApi.current.move(e.clientX, e.clientY);
         }}
-        onPointerUp={clearLongPress}
-        onPointerCancel={clearLongPress}
+        onPointerUp={(e) => {
+          const p = press.current;
+          if (p && e.pointerId === p.pid && p.dragging) {
+            suppressClick.current = true;
+            dragApi.current.end(e.clientX, e.clientY);
+          }
+          endPress();
+        }}
+        onPointerCancel={(e) => {
+          const p = press.current;
+          if (p && e.pointerId === p.pid && p.dragging) dragApi.current.end(e.clientX, e.clientY);
+          endPress();
+        }}
+        onDragStart={(e) => e.preventDefault()}
       >
         <span className="scat__shadow" />
         {eating && <span className="scat__bowl" data-dir={dirLeft ? "left" : "right"} aria-hidden="true" />}
         <span className="scat__sprite" data-dir={dirLeft ? "left" : "right"} dangerouslySetInnerHTML={{ __html: frames[frame] }} />
+        {landing > 0 && (
+          <span key={landing} className="scat__dust" aria-hidden="true">
+            <i /><i /><i />
+          </span>
+        )}
         {sleeping && (
           <span className="scat__zzz" aria-hidden="true">
             <i>z</i><i>z</i><i>Z</i>
@@ -397,7 +643,9 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
           <span key={h} className="scat__heart" style={{ left: 22 + ((i * 13) % 30) + "px" }} aria-hidden="true">♥</span>
         ))}
         {bubble && (
-          <span key={bubble.id} className={"scat__bubble scat__bubble--" + bubbleSide} aria-hidden="true">{bubble.text}</span>
+          <span key={bubble.id} className={"scat__bubble scat__bubble--" + bubbleSide + (bubbleBelow ? " scat__bubble--below" : "")} aria-hidden="true">
+            {bubble.text}
+          </span>
         )}
         <span className="scat__name">{name}</span>
       </button>
@@ -408,4 +656,3 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
     </div>
   );
 }
-

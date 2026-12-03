@@ -107,7 +107,7 @@
 }
 
 /* ---------- Desktop cat (Kömür) ---------- */
-.scat{position:fixed;left:0;right:0;bottom:48px;height:0;z-index:2;pointer-events:none}
+.scat{position:fixed;left:0;right:0;bottom:48px;height:0;z-index:4;pointer-events:none}
 .scat[hidden]{display:none}
 .scat__cat{position:absolute;left:0;bottom:0;width:72px;height:44px;padding:0;margin:0;background:none;border:0;cursor:pointer;pointer-events:auto;touch-action:manipulation;will-change:transform}
 .scat__cat:focus-visible{outline:2px dashed #e8ebba;outline-offset:3px}
@@ -149,7 +149,7 @@
 .cat-stats__note:empty{display:none}
 
 /* ---------- cat animations: speech bubble, hearts, zzz, food bowl ---------- */
-.scat--guest{z-index:3}
+.scat--guest{z-index:5}
 .scat__bubble{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);width:max-content;max-width:min(230px,calc(100vw - 24px));padding:5px 9px;background:#fffce9;color:#1d3324;border:2px solid #163e2e;box-shadow:2px 2px 0 #07140a55;font:12.5px/1.35 Tahoma,Verdana,sans-serif;text-align:left;white-space:normal;pointer-events:none;animation:scat-pop .18s ease-out}
 .scat__bubble::after{content:"";position:absolute;top:100%;left:50%;margin-left:-6px;border:6px solid transparent;border-top-color:#163e2e}
 .scat__bubble--left{left:0;transform:none}.scat__bubble--left::after{left:28px}
@@ -165,3 +165,22 @@
 .scat__bowl[data-dir=left]{left:-16px}
 .scat__cat--jump .scat__sprite{animation:none}
 @media (prefers-reduced-motion:reduce){.scat__bubble,.scat__bowl{animation:none}.scat__heart,.scat__zzz i{animation-duration:.01s}}
+
+/* ---------- cat drag & drop, falling, landing ---------- */
+.scat--up{z-index:6}
+.scat__cat{touch-action:none}
+.scat__cat--held{cursor:grabbing}
+.scat__cat--held .scat__sprite{rotate:-14deg;transform-origin:70% 10%;animation:scat-dangle .5s ease-in-out infinite alternate}
+.scat__cat--held .scat__shadow,.scat__cat--falling .scat__shadow{opacity:0}
+@keyframes scat-dangle{from{rotate:-20deg}to{rotate:8deg}}
+.scat__cat--falling .scat__sprite{animation:scat-flail .16s linear infinite alternate}
+@keyframes scat-flail{from{rotate:-7deg}to{rotate:7deg}}
+.scat__cat--land .scat__sprite{transform-origin:50% 100%;animation:scat-squash .42s ease-out}
+@keyframes scat-squash{0%{scale:1.25 .7}45%{scale:.9 1.12}75%{scale:1.05 .96}100%{scale:1 1}}
+.scat__dust{position:absolute;left:0;right:0;bottom:-2px;height:0;pointer-events:none}
+.scat__dust i{position:absolute;bottom:0;width:8px;height:8px;border-radius:50%;background:#e8ebbacc;animation:scat-dust .45s ease-out forwards}
+.scat__dust i:nth-child(1){left:8px;--dx:-16px}.scat__dust i:nth-child(2){left:32px;--dx:0px;animation-delay:.03s}.scat__dust i:nth-child(3){left:56px;--dx:16px}
+@keyframes scat-dust{from{opacity:.9;transform:translate(0,0) scale(.6)}to{opacity:0;transform:translate(var(--dx),-10px) scale(1.6)}}
+.scat__bubble--below{bottom:auto;top:calc(100% + 10px)}
+.scat__bubble--below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#163e2e}
+@media (prefers-reduced-motion:reduce){.scat__cat--held .scat__sprite,.scat__cat--falling .scat__sprite,.scat__cat--land .scat__sprite{animation:none}.scat__dust{display:none}}
