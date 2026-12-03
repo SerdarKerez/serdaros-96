@@ -18,9 +18,9 @@ function mmss(ms: number) {
   return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 }
 
-type Props = { name: string; storeKey: string; left: number; bottom: number; onClose: () => void; onFed: () => void; returnFocus: () => void };
+type Props = { name: string; storeKey: string; left: number; bottom: number; onClose: () => void; onFed: () => void; onPet: () => void; returnFocus: () => void };
 
-export default function CatStats({ name, storeKey, left, bottom, onClose, onFed, returnFocus }: Props) {
+export default function CatStats({ name, storeKey, left, bottom, onClose, onFed, onPet, returnFocus }: Props) {
   const { lang, t } = useLang();
   const [now, setNow] = useState(() => Date.now());
   const [stats, setStats] = useState<Stats>(() => readCat(storeKey));
@@ -52,6 +52,16 @@ export default function CatStats({ name, storeKey, left, bottom, onClose, onFed,
       document.removeEventListener("pointerdown", onDown, true);
     };
   }, [onClose, returnFocus]);
+
+  const [petCooling, setPetCooling] = useState(false);
+  function pet() {
+    if (petCooling) return;
+    onPet();
+    setStats(readCat(storeKey));
+    setNote(t(name + " mırlıyor… ♥", name + " is purring… ♥"));
+    setPetCooling(true);
+    window.setTimeout(() => setPetCooling(false), 1500);
+  }
 
   function feed() {
     const { result, stats: s } = feedCat(storeKey);
@@ -136,10 +146,15 @@ export default function CatStats({ name, storeKey, left, bottom, onClose, onFed,
           <span className="cat-stats__bar cat-stats__bar--thin" aria-hidden="true">
             <span className="cat-stats__fill cat-stats__fill--food" style={{ width: progress + "%" }} />
           </span>
-          <button ref={feedRef} type="button" className="cat-stats__feed" onClick={feed} disabled={!stats.foodReady || full}>
-            {full ? t("Tok, mama istemiyor", "Full, no food wanted") : stats.foodReady ? t("Mamayı ver", "Give food") : t("Mama bekleniyor…", "Waiting for food…")}
-          </button>
-          <p className="cat-stats__hint">{t("Her 10 dakikada 1 mama kazanırsın.", "You earn 1 food every 10 minutes.")}</p>
+          <div className="cat-stats__actions">
+            <button ref={feedRef} type="button" className="cat-stats__feed" onClick={feed} disabled={!stats.foodReady || full}>
+              {full ? t("Tok, mama istemiyor", "Full, no food wanted") : stats.foodReady ? t("🥫 Mamayı ver", "🥫 Give food") : t("Mama bekleniyor…", "Waiting for food…")}
+            </button>
+            <button type="button" className="cat-stats__pet" onClick={pet} disabled={petCooling} aria-label={t(name + "'ı sev", "Pet " + name)}>
+              ♥ {t("Sev", "Pet")}
+            </button>
+          </div>
+          <p className="cat-stats__hint">{t("Her 10 dakikada 1 mama kazanırsın. Sevmek mutluluğu artırır.", "You earn 1 food every 10 minutes. Petting raises happiness.")}</p>
           <p className="cat-stats__note" role="status">{note ?? ""}</p>
         </div>
       </div>

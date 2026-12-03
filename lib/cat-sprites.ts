@@ -85,7 +85,62 @@ const STRETCH = [
   "..KK..KK....KKKKKK.",
 ].map((r) => r.slice(0, 18));
 
+const fix = (rows: string[]) => rows.map((r) => (r + ".".repeat(GW)).slice(0, GW));
+// kneading: happy closed eyes, front paws pressing in turn
+const KNEAD_BASE = SIT.slice(0, 3).concat(["..........KZKZK..."], SIT.slice(4, 9));
+const KNEAD_A = KNEAD_BASE.concat(["..K....KKGKKKKK...", "...KKKKKK.KKGKK..."]);
+const KNEAD_B = KNEAD_BASE.concat(["..K....KKKKKGKK...", "...KKKKKKGKK.KK..."]);
+// rolling on its back, paws in the air
+const ROLL_A = fix([
+  "..................",
+  "..................",
+  "....K..K...K..K...",
+  "....K..K...K..K...",
+  "...KKKKKKKKKKKKK..",
+  "..KGGGGGGGGGGGGKK.",
+  ".KKKKKKKKKKKKKKKKK",
+  "K.KKKKKKKKKKKKKZKZ",
+  "K..KKKKKKKKKKKKKKP",
+  ".K...........KK.KK",
+  "..................",
+]);
+const ROLL_B = fix(["..................", "..................", "...K..K.....K..K..", "....K..K...K..K..."].concat(ROLL_A.slice(4)));
+// hunting crouch, rear up
+const CROUCH = fix([
+  "..................",
+  "..................",
+  "..................",
+  "..................",
+  "K............K...K",
+  ".K...........KK.KK",
+  "..KKKKKKKK...KKKKK",
+  "..KKKKKKKKKKKKEKEK",
+  "...KKKKKKKKKKKKKKP",
+  "...KGKKKKKKKKKGKK.",
+  "..KK.KK.....KK.KK.",
+]);
+// spooked: arched back, tail up, standing tall
+const ARCH = fix([
+  "..K...............",
+  "..K.....KKKK......",
+  "...K..KKKKKKKK.K.K",
+  "...K.KKKKKKKKKKKKK",
+  "....KKKKKKKKKKEKEK",
+  "....KKKKKKKKKKKKKP",
+  ".....KK.....KK.K..",
+  ".....K.......K....",
+  ".....K.......K....",
+  ".....K.......K....",
+  "....KK......KK....",
+]);
+// sneeze: eyes shut, head pushed forward
+const SNEEZE = SIT.slice(0, 3).concat(["..........KZKZK...", "..........KKKKKP..", ...SIT.slice(5)]);
+// headbang: head dropped one pixel
+const HEAD_DOWN = [".".repeat(GW), SIT[0], SIT[1], SIT[2], SIT[3], ".........KKKKKP...", ...SIT.slice(6)];
+
 const ROWS = {
+  kneadA: KNEAD_A, kneadB: KNEAD_B, rollA: ROLL_A, rollB: ROLL_B, crouch: CROUCH, arch: ARCH,
+  sneeze: SNEEZE, headDown: HEAD_DOWN,
   walkA: WALK_A, walkB: WALK_B, sit: SIT, blink: SIT_BLINK, tail: SIT_TAIL,
   groomA: GROOM_A, groomB: GROOM_B, yawn: YAWN, eatA: EAT_A, eatB: EAT_B,
   sleepA: SLEEP_A, sleepB: SLEEP_B, stretch: STRETCH,

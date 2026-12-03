@@ -184,3 +184,54 @@
 .scat__bubble--below{bottom:auto;top:calc(100% + 10px)}
 .scat__bubble--below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#163e2e}
 @media (prefers-reduced-motion:reduce){.scat__cat--held .scat__sprite,.scat__cat--falling .scat__sprite,.scat__cat--land .scat__sprite{animation:none}.scat__dust{display:none}}
+
+/* ---------- pet button ---------- */
+.cat-stats__actions{display:grid;grid-template-columns:1fr auto;gap:6px}
+.cat-stats__pet{min-height:32px;padding:0 12px;border:1px solid #b5523b;background:#fbe9e4;color:#8a2f1f;font:bold 13px Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 0 #07140a33}
+.cat-stats__pet:hover:not(:disabled){background:#f6d6cd}
+.cat-stats__pet:disabled{opacity:.55;cursor:default}
+.cat-stats__pet:focus-visible{outline:2px dashed #c9a45c;outline-offset:2px}
+
+/* ---------- the 10 extra cat animations ---------- */
+.scat__cat[data-anim=knead] .scat__sprite{animation:scat-knead .56s ease-in-out infinite}
+@keyframes scat-knead{0%,100%{translate:0 0}50%{translate:0 1px}}
+.scat__cat[data-anim=roll] .scat__sprite{transform-origin:50% 90%;animation:scat-roll .84s ease-in-out infinite}
+@keyframes scat-roll{0%,100%{rotate:-6deg}50%{rotate:6deg}}
+.scat__cat[data-anim=pounce] .scat__sprite{transform-origin:20% 100%;animation:scat-wiggle .18s ease-in-out infinite alternate}
+@keyframes scat-wiggle{from{rotate:-3deg}to{rotate:3deg}}
+.scat__cat[data-anim=arch] .scat__sprite{transform-origin:50% 100%;animation:scat-puff .2s ease-in-out infinite alternate}
+@keyframes scat-puff{from{scale:1 1;translate:-1px 0}to{scale:1.06 1.06;translate:1px 0}}
+.scat__cat[data-anim=sneeze] .scat__sprite{animation:scat-jerk 1.5s ease-out}
+@keyframes scat-jerk{0%,40%{translate:0 0}45%{translate:4px 2px}55%{translate:-1px 0}100%{translate:0 0}}
+.scat__cat[data-anim=headbang] .scat__sprite{animation:scat-bob .4s ease-in-out infinite}
+@keyframes scat-bob{0%,100%{rotate:0deg}50%{rotate:4deg}}
+/* butterfly circling above the cat */
+.scat__fly{position:absolute;left:66px;bottom:26px;z-index:2;width:20px;height:13px;filter:drop-shadow(1px 1px 0 #07140a88);pointer-events:none;animation:scat-flypath 2.2s ease-in-out infinite}
+.scat__fly[data-dir=left]{left:-14px;scale:-1 1}
+.scat__fly i{position:absolute;top:0;width:10px;height:12px;background:linear-gradient(135deg,#ffd35c 55%,#e0607a 55%);border:1px solid #6b3f0c;border-radius:60% 20% 60% 20%;animation:scat-flap .14s linear infinite alternate}
+.scat__fly i:first-child{left:0;transform-origin:100% 50%}.scat__fly i:last-child{right:0;transform-origin:0 50%;border-radius:20% 60% 20% 60%}
+@keyframes scat-flap{from{scale:1 1}to{scale:.3 1}}
+@keyframes scat-flypath{0%{translate:0 0}25%{translate:22px -14px}50%{translate:6px -4px}75%{translate:-10px -18px}100%{translate:0 0}}
+/* music notes */
+.scat__notes{position:absolute;left:40px;bottom:40px;pointer-events:none;color:#e8ebba;font:16px/1 Tahoma,sans-serif;text-shadow:1px 1px 0 #07140a88}
+.scat__notes i{position:absolute;font-style:normal;opacity:0;animation:scat-note 1.4s ease-out infinite}
+.scat__notes i:nth-child(2){left:12px;animation-delay:.45s}.scat__notes i:nth-child(3){left:-10px;animation-delay:.9s}
+@keyframes scat-note{0%{opacity:0;transform:translate(0,0)}20%{opacity:1}100%{opacity:0;transform:translate(8px,-28px) rotate(15deg)}}
+/* zoomies speed lines */
+.scat__speed{position:absolute;top:10px;left:-26px;width:26px;height:24px;pointer-events:none}
+.scat__speed[data-dir=left]{left:auto;right:-26px}
+.scat__speed i{position:absolute;left:0;height:2px;background:#e8ebbacc;animation:scat-speed .25s linear infinite}
+.scat__speed i:nth-child(1){top:2px;width:22px}.scat__speed i:nth-child(2){top:11px;width:16px;animation-delay:.08s}.scat__speed i:nth-child(3){top:20px;width:20px;animation-delay:.16s}
+@keyframes scat-speed{from{opacity:1;scale:1 1}to{opacity:0;scale:.3 1}}
+/* spooked "!" */
+.scat__alert{position:absolute;left:50%;bottom:48px;translate:-50% 0;color:#fffce9;background:#b5523b;border:2px solid #163e2e;width:16px;height:18px;display:grid;place-items:center;font:bold 14px/1 Tahoma,sans-serif;pointer-events:none;animation:scat-pop .15s ease-out}
+/* sneeze droplets */
+.scat__sneeze{position:absolute;right:-6px;top:14px;width:16px;height:12px;pointer-events:none}
+.scat__sneeze[data-dir=left]{right:auto;left:-6px;scale:-1 1}
+.scat__sneeze i{position:absolute;left:0;width:3px;height:3px;border-radius:50%;background:#e8ebba;opacity:0;animation:scat-drop .5s ease-out .65s forwards}
+.scat__sneeze i:nth-child(1){top:0;--dy:-6px}.scat__sneeze i:nth-child(2){top:4px;--dy:0px}.scat__sneeze i:nth-child(3){top:8px;--dy:6px}
+@keyframes scat-drop{0%{opacity:1;transform:translate(0,0)}100%{opacity:0;transform:translate(16px,var(--dy))}}
+/* yarn ball */
+.scat__yarn{position:absolute;left:0;bottom:0;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e88a8a,#b5523b 70%);border:1px solid #7a2e1d;box-shadow:inset 3px 0 0 -1px #f6c3b8,inset -2px -3px 0 -1px #8a2f1f;pointer-events:none}
+.scat__yarn::after{content:"";position:absolute;left:5px;top:-1px;width:2px;height:15px;background:#f3d2c9;opacity:.7;rotate:25deg}
+@media (prefers-reduced-motion:reduce){.scat__cat[data-anim] .scat__sprite,.scat__fly,.scat__fly i,.scat__notes i,.scat__speed i{animation:none}}
