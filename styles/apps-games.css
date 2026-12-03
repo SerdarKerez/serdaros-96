@@ -118,3 +118,32 @@
 .scat__name{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);padding:1px 7px;white-space:nowrap;color:#f4f0d6;background:#294b34ed;border:1px solid #91a678;border-radius:3px;font:14px VT323,monospace;opacity:0;pointer-events:none;transition:opacity .15s}
 .scat__cat:hover .scat__name,.scat__cat:focus-visible .scat__name{opacity:1}
 @media (prefers-reduced-motion:reduce){.scat__name{transition:none}}
+
+/* ---------- Kömür stats panel ---------- */
+.scat__cat{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.cat-stats{position:fixed;z-index:9000;width:min(300px,calc(100vw - 16px));pointer-events:auto;background:#f8f8ec;color:#1d3324;border:2px solid #163e2e;box-shadow:3px 3px 0 #07140a66;font:13px/1.4 Tahoma,Verdana,sans-serif}
+.cat-stats__title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 4px 3px 8px;background:linear-gradient(90deg,#163e2e,#244b37);color:#fffce9;font:18px/1 VT323,monospace}
+.cat-stats__title button{width:22px;height:20px;padding:0;border:1px solid #a9b994;background:#eef0d6;color:#163e2e;font:12px/1 Tahoma,sans-serif;cursor:pointer}
+.cat-stats__body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.cat-stats__mood{margin:0}
+.cat-stats__lvl--ok{color:#2f7a3e}.cat-stats__lvl--mid{color:#8a6a1f}.cat-stats__lvl--warn{color:#b5523b}.cat-stats__lvl--bad{color:#9b2b17}
+.cat-stats__row{display:grid;grid-template-columns:72px 1fr 40px;align-items:center;gap:8px}
+.cat-stats__row b{text-align:right;font-variant-numeric:tabular-nums}
+.cat-stats__bar{display:block;height:12px;background:#fffce9;border:1px solid #a9b994;box-shadow:inset 1px 1px 0 #0000001a;overflow:hidden}
+.cat-stats__bar--thin{height:6px}
+.cat-stats__fill{display:block;height:100%;background:#8ccf88;transition:width .4s}
+.cat-stats__fill--ok{background:#8ccf88}.cat-stats__fill--mid{background:#c9a45c}.cat-stats__fill--warn{background:#d27a55}.cat-stats__fill--bad{background:#b5523b}
+.cat-stats__fill--happy{background:#9fbf7f}.cat-stats__fill--food{background:#c9a45c}
+.cat-stats__facts{margin:2px 0 0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cat-stats__facts div{padding:5px 6px;background:#eef0d6;border:1px solid #d3dcc2}
+.cat-stats__facts dt{font-size:11px;color:#5d6b55}
+.cat-stats__facts dd{margin:0;font-weight:bold}
+.cat-stats__food{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px dashed #a9b994}
+.cat-stats__food-head{display:flex;justify-content:space-between;gap:8px}
+.cat-stats__timer{font-variant-numeric:tabular-nums;color:#5d6b55}
+.cat-stats__feed{min-height:32px;border:1px solid #163e2e;background:#244b37;color:#fffce9;font:bold 13px Tahoma,sans-serif;cursor:pointer;box-shadow:2px 2px 0 #07140a55}
+.cat-stats__feed:hover:not(:disabled){background:#163e2e}
+.cat-stats__feed:disabled{background:#d3dcc2;color:#5d6b55;border-color:#a9b994;cursor:not-allowed;box-shadow:none}
+.cat-stats__feed:focus-visible,.cat-stats__title button:focus-visible{outline:2px dashed #c9a45c;outline-offset:2px}
+.cat-stats__hint,.cat-stats__note{margin:0;font-size:11.5px;color:#5d6b55}
+.cat-stats__note:empty{display:none}

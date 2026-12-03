@@ -267,17 +267,9 @@ function readProfile(): Profile {
   return { name: o.name || o.displayName || "Guest", avatar: o.avatar || o.avatarId || null, saved: true };
 }
 
+/** Every device (phones too) starts in the desktop edition; the touch edition is opt-in via the desktop menu. */
 export function detectTouch(): boolean {
-  const forced = storage.get<string | null>("mode", null);
-  if (forced === "touch") return true;
-  if (forced === "desktop") return false;
-  let coarse = false;
-  try {
-    coarse = window.matchMedia("(pointer: coarse) and (any-hover: none)").matches;
-  } catch {
-    /* noop */
-  }
-  return coarse || window.innerWidth < 700;
+  return storage.get<string | null>("mode", null) === "touch";
 }
 
 /** Visitors can no longer pick their own background (it's set in /admin); drop keys saved by older versions. */

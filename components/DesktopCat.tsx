@@ -1,10 +1,13 @@
 "use client";
 /* SerdarOS 96 — Kömür, the little black desktop cat. Owner: builder-games.
    Walks along the desktop floor (just above the taskbar), sits, idles and reacts to clicks.
-   The layer itself ignores pointer events; only the sprite button is clickable. */
-import { useEffect, useRef, useState } from "react";
+   The layer itself ignores pointer events; only the sprite button is clickable.
+   Right click (or long press on touch) opens the stats panel (hunger, happiness, feeding). */
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOS } from "@/components/os/OSContext";
 import { useLang, type L } from "@/lib/i18n";
+import { hungerLevel, petCat, readCat } from "@/lib/cat-stats";
+import CatStats from "./CatStats";
 
 const NAME = "Kömür";
 const SCALE = 4, GW = 18, GH = 11;
@@ -70,6 +73,11 @@ const QUIPS: L[] = [
   { tr: "Mouse dedin, kulağım dikildi.", en: "You said mouse? My ears perked up." },
   { tr: "Bu masaüstü benim bölgem. Tamam mı?", en: "This desktop is my territory. Got it?" },
 ];
+const HUNGRY_QUIPS: L[] = [
+  { tr: "Acıktım… sağ tıkla da bir mama ver.", en: "I'm hungry… right-click me and give me some food." },
+  { tr: "Miyav! Mama kabı boş, haberin olsun.", en: "Meow! The food bowl is empty, just so you know." },
+  { tr: "Karnım guruldarken kod review yapamam.", en: "I can't review code while my tummy is rumbling." },
+];
 const SPEED = 46;
 
 export default function DesktopCat() {
@@ -90,7 +98,24 @@ function Cat() {
   const [frame, setFrameState] = useState<Frame>("sit");
   const [dirLeft, setDirLeft] = useState(false);
   const [jumping, setJumping] = useState(false);
-  const clickRef = useRef<() => void>(() => {});
+  const clickRef = useRef<(quip?: boolean) => void>(() => {});
+  const pausedRef = useRef(false);
+  const [panel, setPanel] = useState<{ left: number; bottom: number } | null>(null);
+  const longPress = useRef<{ timer?: ReturnType<typeof setTimeout>; x: number; y: number; fired: boolean }>({ x: 0, y: 0, fired: false });
+
+  const openStats = useCallback(() => {
+    const r = btnRef.current?.getBoundingClientRect();
+    const tb = document.querySelector(".taskbar");
+    const tbH = tb ? tb.getBoundingClientRect().height : 48;
+    const w = Math.min(300, window.innerWidth - 16);
+    const cx = r ? r.left + r.width / 2 : window.innerWidth / 2;
+    setPanel({ left: Math.round(Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2))), bottom: Math.round(tbH + 56) });
+  }, []);
+  const closeStats = useCallback(() => setPanel(null), []);
+  const focusCat = useCallback(() => btnRef.current?.focus({ preventScroll: true }), []);
+  // The panel shows its own "nom nom" note; just make the cat hop (a toast would cover the panel).
+  const onFed = useCallback(() => clickRef.current(false), []);
+  useEffect(() => { pausedRef.current = panel != null; }, [panel]);
 
   useEffect(() => {
     const layer = layerRef.current, btn = btnRef.current;
@@ -141,6 +166,9 @@ function Cat() {
       last = ts;
       const now = performance.now();
       const still = !!(reduced && reduced.matches);
+      // stay put while the stats panel is open, so it stays next to the cat
+      if (pausedRef.current && mode === "walk") { mode = "sit"; modeUntil = now + 1000; }
+      if (pausedRef.current && mode === "sit") modeUntil = Math.max(modeUntil, now + 1000);
 
       if (mode === "jump") {
         const t = (now - jumpT0) / 520;
@@ -169,7 +197,7 @@ function Cat() {
       raf = requestAnimationFrame(tick);
     }
 
-    clickRef.current = () => {
+    clickRef.current = (quip = true) => {
       const now = performance.now();
       if (!(reduced && reduced.matches) && mode !== "jump") {
         mode = "jump"; jumpT0 = now;
@@ -177,8 +205,15 @@ function Cat() {
         clearTimeout(jumpTimer);
         jumpTimer = setTimeout(() => setJumping(false), 520);
       }
-      if (now < nextQuip) return;
+      if (!quip || now < nextQuip) return;
       nextQuip = now + 1200;
+      petCat();
+      const lvl = hungerLevel(readCat().satiety);
+      if ((lvl === "starving" || lvl === "hungry") && Math.random() < 0.6) {
+        const q = HUNGRY_QUIPS[Math.floor(Math.random() * HUNGRY_QUIPS.length)];
+        notifyRef.current(NAME + ": " + q[langRef.current]);
+        return;
+      }
       let i: number;
       do { i = Math.floor(Math.random() * QUIPS.length); } while (i === lastQuip && QUIPS.length > 1);
       lastQuip = i;
@@ -211,15 +246,50 @@ function Cat() {
         type="button"
         ref={btnRef}
         className={"scat__cat" + (jumping ? " scat__cat--jump" : "")}
-        aria-label={NAME + t(" — masaüstü kedisi", " — the desktop cat")}
-        onClick={(e) => { e.stopPropagation(); clickRef.current(); }}
+        aria-label={NAME + t(" — masaüstü kedisi (durum için sağ tık veya Shift+F10)", " — the desktop cat (right-click or Shift+F10 for stats)")}
+        aria-haspopup="dialog"
+        aria-expanded={panel != null}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (longPress.current.fired) { longPress.current.fired = false; return; }
+          clickRef.current();
+        }}
         onDoubleClick={(e) => e.stopPropagation()}
-        onContextMenu={(e) => e.stopPropagation()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (panel) closeStats(); else openStats();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) {
+            e.preventDefault();
+            e.stopPropagation();
+            openStats();
+          }
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType !== "touch") return;
+          const lp = longPress.current;
+          lp.fired = false;
+          lp.x = e.clientX;
+          lp.y = e.clientY;
+          clearTimeout(lp.timer);
+          lp.timer = setTimeout(() => { lp.fired = true; openStats(); }, 550);
+        }}
+        onPointerMove={(e) => {
+          const lp = longPress.current;
+          if (lp.timer && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.timer); lp.timer = undefined; }
+        }}
+        onPointerUp={() => { clearTimeout(longPress.current.timer); longPress.current.timer = undefined; }}
+        onPointerCancel={() => { clearTimeout(longPress.current.timer); longPress.current.timer = undefined; }}
       >
         <span className="scat__shadow" />
         <span className="scat__sprite" data-dir={dirLeft ? "left" : "right"} dangerouslySetInnerHTML={{ __html: FRAMES[frame] }} />
         <span className="scat__name">{NAME}</span>
       </button>
+      {panel && (
+        <CatStats name={NAME} left={panel.left} bottom={panel.bottom} onClose={closeStats} onFed={onFed} returnFocus={focusCat} />
+      )}
     </div>
   );
 }
