@@ -11,6 +11,7 @@ import { useLang, type L } from "@/lib/i18n";
 import { GUEST_STATS_KEY, KOMUR_KEY, hungerLevel, petCat, readCat } from "@/lib/cat-stats";
 import { GUEST_CAT_EVENT, GUEST_CAT_KEY, H, W, framesFor, isCoat, type CoatId, type Frame, type GuestCat } from "@/lib/cat-sprites";
 import CatStats from "./CatStats";
+import { playScene, registerCat, socialEvent, socialTick, type CatCtl, type Pose, type Side } from "./cat-social";
 
 const KOMUR = "Kömür";
 
@@ -92,6 +93,12 @@ export default function DesktopCat() {
   const guest = useMemo(() => parseGuest(raw), [raw]);
   const owner = profile.saved ? profile.name : "";
   const gQuips = useMemo(() => (guest ? guestQuips(guest.name, owner || "Misafir") : []), [guest, owner]);
+  const twoCats = ready && !isTouch && guest != null;
+  useEffect(() => {
+    if (!twoCats) return;
+    const id = window.setInterval(socialTick, 1000);
+    return () => window.clearInterval(id);
+  }, [twoCats]);
   if (!ready || isTouch) return null;
   return (
     <>
@@ -188,7 +195,7 @@ const FLOOR_ONLY: Fun[] = ["yarn", "zoom", "chase", "pounce"];
 /** Opening line and closing line of an animation. */
 const START_Q: Partial<Record<Fun, number>> = { chase: 0, butterfly: 0, zoom: 0, pounce: 1 };
 
-type Mode = "sit" | "walk" | "jump" | "groom" | "sleep" | "yawn" | "stretch" | "eat" | "drag" | "fall" | Fun;
+type Mode = "sit" | "walk" | "jump" | "groom" | "sleep" | "yawn" | "stretch" | "eat" | "drag" | "fall" | "social" | Fun;
 const SPEED = 46;
 const GRAVITY = 2200;
 const pickL = (arr: L[]) => arr[Math.floor(Math.random() * arr.length)];
@@ -204,7 +211,8 @@ function installConsole() {
   const w = window as unknown as Record<string, unknown>;
   if (w.kedi) return;
   w.kedi = (anim?: string, cat?: string) => {
-    if (!anim || !isFun(anim)) return "kedi(animasyon, kedi?) — animasyonlar: " + FUN.join(", ") + ' · kedi: "komur" (varsayılan) veya "misafir"';
+    if (anim === "sahne" || anim === "scene") return playScene(cat ?? "");
+    if (!anim || !isFun(anim)) return "kedi(animasyon, kedi?) — animasyonlar: " + FUN.join(", ") + ' · kedi: "komur" (varsayılan) veya "misafir" · iki kedi birlikte: kedi("sahne", "greet")';
     const who = cat && /^(misafir|guest|2)$/i.test(cat) ? "guest" : "komur";
     const play = players.get(who);
     if (!play) return who === "guest" ? "Misafir kedisi yok: Misafir profilinden bir kedi seç." : "Kedi hazır değil.";
@@ -231,10 +239,11 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
   const [falling, setFalling] = useState(false);
   const [landing, setLanding] = useState(0);
   const [up, setUp] = useState(false);
-  const [anim, setAnim] = useState<Fun | null>(null);
+  const [anim, setAnim] = useState<string | null>(null);
   const yarnRef = useRef<HTMLSpanElement>(null);
   const [bubble, setBubble] = useState<{ id: number; text: string } | null>(null);
   const [bubbleSide, setBubbleSide] = useState<"mid" | "left" | "right">("mid");
+  const [bubbleForce, setBubbleForce] = useState<Side | null>(null);
   const [bubbleBelow, setBubbleBelow] = useState(false);
   const [hearts, setHearts] = useState<number[]>([]);
   const [panel, setPanel] = useState<{ left: number; bottom: number } | null>(null);
@@ -248,10 +257,11 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
   const suppressClick = useRef(false);
   const bubbleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const say = useCallback((l: L, ms = 3800) => {
+  const say = useCallback((l: L, ms = 3800, side: Side | null = null) => {
     clearTimeout(bubbleTimer.current);
     setBubble({ id: Date.now(), text: l[langRef.current] });
-    bubbleTimer.current = setTimeout(() => setBubble(null), ms);
+    setBubbleForce(side);
+    bubbleTimer.current = setTimeout(() => { setBubble(null); setBubbleForce(null); }, ms);
   }, []);
   const addHearts = useCallback(() => {
     const id = Date.now();
@@ -288,6 +298,24 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
     let lastBeg = 0, lastQuake = 0, fallStartY = 0;
     // yarn ball (viewport x, velocity) and per-animation scratch values
     let yarnX = 0, yarnV = 0, bats = 0, funX0 = 0, lastFlip = 0, lastFun: Fun | null = null;
+    // two-cat scenes (see cat-social.ts): the director drives this cat step by step
+    type Social = { sub: "hold" | "goto" | "pose" | "hop"; t0: number; tx: number; speed: number; run: boolean; pose: Pose; until: number; resolve: ((v: boolean) => void) | null };
+    let social: Social | null = null;
+    const who = guest ? "guest" : "komur";
+    function socialStep(next: Partial<Social>): Promise<boolean> {
+      const s = social;
+      if (!s || mode !== "social") return Promise.resolve(false);
+      s.resolve?.(true);
+      return new Promise((res) => { Object.assign(s, next, { t0: performance.now(), resolve: res }); });
+    }
+    function socialDone(v: boolean) {
+      if (!social) return;
+      const r = social.resolve;
+      social.resolve = null;
+      social.sub = "hold";
+      social.t0 = performance.now();
+      r?.(v);
+    }
     // the window the cat is sitting on (null = desktop floor)
     let perch: { el: HTMLElement; relX: number; lx: number; ly: number } | null = null;
     let jumpTimer: ReturnType<typeof setTimeout> | undefined;
@@ -323,6 +351,12 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       setFrameState(f);
     }
     function setMode(m: Mode, now: number, dur: number) {
+      if (mode === "social" && m !== "social") {
+        const s = social;
+        social = null;
+        setSleeping(false);
+        s?.resolve?.(false);
+      }
       if (mode === "sleep" && m !== "sleep") setSleeping(false);
       if (mode === "eat" && m !== "eat") setEating(false);
       if (mode === "drag" && m !== "drag") setHeld(false);
@@ -365,6 +399,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       } else if (height > 140) {
         say(pickL(LAND_QUIPS));
       }
+      if (height > 80) setTimeout(() => socialEvent("landed", who), 50);
     }
     function startFall(now: number, quip?: L[]) {
       perch = null;
@@ -451,6 +486,49 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       else if (pick === "stretch") setMode("stretch", now, 1500);
       else if (pick === "sleep") setMode("sleep", now, 9000 + Math.random() * 9000);
       else setMode("sit", now, 1700 + Math.random() * 3800);
+    }
+    function tickSocial(s: Social, now: number, dt: number) {
+      const e = now - s.t0;
+      if (s.sub === "goto") {
+        const d = s.tx - x;
+        if (Math.abs(d) <= 1.5 || e > 12000) {
+          x = Math.abs(d) <= 1.5 ? s.tx : x;
+          jumpY = 0;
+          if (s.run) setAnim(null);
+          socialDone(true);
+        } else {
+          dir = d > 0 ? 1 : -1;
+          const st = Math.min(Math.abs(d), s.speed * dt);
+          x += dir * st;
+          stepAcc += st;
+          if (stepAcc > (s.run ? 9 : 7)) { stepAcc = 0; legs ^= 1; }
+          jumpY = s.run ? Math.abs(Math.sin(e / 70)) * 3 : 0;
+          setFrame(legs ? "walkB" : "walkA");
+        }
+      } else if (s.sub === "pose") {
+        const p = s.pose;
+        const alt = (ms: number, a: Frame, b: Frame) => (Math.floor(e / ms) % 2 ? b : a);
+        if (p === "groom") setFrame(alt(320, "groomA", "groomB"));
+        else if (p === "knead") setFrame(alt(280, "kneadA", "kneadB"));
+        else if (p === "arch") setFrame("arch");
+        else if (p === "sleep") setFrame(alt(1100, "sleepA", "sleepB"));
+        else if (p === "headbang") setFrame(alt(200, "sit", "headDown"));
+        else if (p === "brawl") setFrame(alt(90, "walkA", "walkB"));
+        else if (p === "crouch") setFrame("crouch");
+        else setFrame(Math.floor(now / 250) % 24 === 5 ? "blink" : "sit");
+        if (now >= s.until) {
+          if (p === "sleep") setSleeping(false);
+          setAnim(null);
+          socialDone(true);
+        }
+      } else if (s.sub === "hop") {
+        const k = e / 420;
+        if (k >= 1) { jumpY = 0; socialDone(true); }
+        else jumpY = 4 * 22 * k * (1 - k);
+        setFrame("walkA");
+      } else {
+        setFrame(Math.floor(now / 250) % 24 === 5 ? "blink" : "sit");
+      }
     }
     function endFun(now: number, f: Fun) {
       jumpY = 0;
@@ -599,6 +677,8 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
         if (k >= 1) { jumpY = 0; setMode("sit", now, 1500); }
         else jumpY = 4 * 34 * k * (1 - k);
         setFrame("walkA");
+      } else if (mode === "social" && social) {
+        tickSocial(social, now, dt);
       } else if (isFun(mode) && !still) {
         tickFun(mode, now, dt);
       } else if (mode === "walk" && !still) {
@@ -629,7 +709,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       // now and then the cat says something on its own
       if (now >= nextChat) {
         nextChat = now + 25000 + Math.random() * 35000;
-        if (mode !== "sleep" && mode !== "drag" && mode !== "fall" && !pausedRef.current && Math.random() < 0.45) {
+        if (mode !== "sleep" && mode !== "drag" && mode !== "fall" && mode !== "social" && !pausedRef.current && Math.random() < 0.45) {
           say(pickL(isHungry() ? HUNGRY_QUIPS : perch && Math.random() < 0.4 ? PERCH_QUIPS : quipsRef.current));
         }
       }
@@ -656,6 +736,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
         return;
       }
       addHearts();
+      socialEvent("petted", who);
       if (!(reduced && reduced.matches) && mode !== "jump" && mode !== "eat") {
         setMode("jump", now, 520);
         setJumping(true);
@@ -680,6 +761,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       say(pickL(mode === "sleep" ? WAKE_QUIPS : PURR), 2400);
       lastFun = "knead";
       setMode("knead", now, 3000);
+      socialEvent("petted", who);
     };
     eatRef.current = () => {
       if (mode === "drag" || mode === "fall") return;
@@ -687,6 +769,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       jumpY = 0;
       setMode("eat", now, reduced && reduced.matches ? 1500 : 3200);
       addHearts();
+      socialEvent("fed", who);
     };
     dragApi.current = {
       start() {
@@ -730,8 +813,45 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       },
     };
 
+    const IDLE: Mode[] = ["sit", "walk", "groom", "yawn", "stretch"];
+    const ctl: CatCtl = {
+      who,
+      name,
+      info: () => ({
+        x,
+        perch: perch?.el ?? null,
+        bounds: bounds(),
+        idle: !pausedRef.current && IDLE.includes(mode),
+        hungry: isHungry(),
+        busy: pausedRef.current || mode === "drag" || mode === "fall" || mode === "social",
+      }),
+      begin() {
+        if (pausedRef.current || mode === "drag" || mode === "fall") return false;
+        const now = performance.now();
+        jumpY = 0;
+        setMode("social", now, Infinity);
+        social = { sub: "hold", t0: now, tx: x, speed: 60, run: false, pose: "sit", until: 0, resolve: null };
+        return true;
+      },
+      goto(tx, speed = 65, run = false) {
+        const [lo, hi] = bounds();
+        if (run) setAnim("zoom");
+        return socialStep({ sub: "goto", tx: Math.max(lo, Math.min(hi, tx)), speed, run });
+      },
+      pose(p, ms) {
+        setAnim(p === "arch" || p === "headbang" || p === "brawl" ? p : null);
+        setSleeping(p === "sleep");
+        return socialStep({ sub: "pose", pose: p, until: performance.now() + ms });
+      },
+      hop() { return socialStep({ sub: "hop" }); },
+      face(tx) { dir = tx >= x + W / 2 ? 1 : -1; },
+      say(l, side) { say(l, 2600, side ?? null); },
+      hearts() { addHearts(); },
+      end() { if (mode === "social") setMode("sit", performance.now(), 1500 + Math.random() * 2500); },
+    };
+    const unregister = registerCat(ctl);
+
     // console: kedi("roll") / kedi("yarn", "misafir")
-    const who = guest ? "guest" : "komur";
     const player = (f: Fun) => {
       if (mode === "drag" || mode === "fall") return;
       startFun(f, performance.now()); // on a narrow window the moves stay within its edges
@@ -764,9 +884,10 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       eatRef.current = () => {};
       petRef.current = () => {};
       if (players.get(who) === player) players.delete(who);
+      unregister();
       dragApi.current = { start() {}, move() {}, end() {} };
     };
-  }, [storeKey, startAt, say, addHearts, guest]);
+  }, [storeKey, startAt, say, addHearts, guest, name]);
 
   const endPress = () => {
     const p = press.current;
@@ -868,6 +989,9 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
         )}
         {anim === "zoom" && <span className="scat__speed" data-dir={dirLeft ? "left" : "right"} aria-hidden="true"><i /><i /><i /></span>}
         {anim === "arch" && <span className="scat__alert" aria-hidden="true">!</span>}
+        {anim === "brawl" && (
+          <span className="scat__brawl" data-dir={dirLeft ? "left" : "right"} aria-hidden="true"><i>✶</i><i>✦</i><i>✶</i></span>
+        )}
         {anim === "sneeze" && <span className="scat__sneeze" data-dir={dirLeft ? "left" : "right"} aria-hidden="true"><i /><i /><i /></span>}
         {sleeping && (
           <span className="scat__zzz" aria-hidden="true">
@@ -878,7 +1002,7 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
           <span key={h} className="scat__heart" style={{ left: 22 + ((i * 13) % 30) + "px" }} aria-hidden="true">♥</span>
         ))}
         {bubble && (
-          <span key={bubble.id} className={"scat__bubble scat__bubble--" + bubbleSide + (bubbleBelow ? " scat__bubble--below" : "")} aria-hidden="true">
+          <span key={bubble.id} className={"scat__bubble scat__bubble--" + (bubbleForce ?? bubbleSide) + (bubbleBelow ? " scat__bubble--below" : "")} aria-hidden="true">
             {bubble.text}
           </span>
         )}

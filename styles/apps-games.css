@@ -235,3 +235,14 @@
 .scat__yarn{position:absolute;left:0;bottom:0;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#e88a8a,#b5523b 70%);border:1px solid #7a2e1d;box-shadow:inset 3px 0 0 -1px #f6c3b8,inset -2px -3px 0 -1px #8a2f1f;pointer-events:none}
 .scat__yarn::after{content:"";position:absolute;left:5px;top:-1px;width:2px;height:15px;background:#f3d2c9;opacity:.7;rotate:25deg}
 @media (prefers-reduced-motion:reduce){.scat__cat[data-anim] .scat__sprite,.scat__fly,.scat__fly i,.scat__notes i,.scat__speed i{animation:none}}
+
+/* ---------- two-cat scenes: play-fight cloud ---------- */
+.scat__cat[data-anim=brawl] .scat__sprite{animation:scat-brawl .12s linear infinite}
+@keyframes scat-brawl{0%{translate:-2px 0;rotate:-4deg}50%{translate:2px -2px;rotate:4deg}100%{translate:-1px 1px;rotate:-2deg}}
+.scat__brawl{position:absolute;left:40px;bottom:2px;width:46px;height:34px;border-radius:50%;background:radial-gradient(circle at 40% 45%,#f4f0d6cc,#c9c6aa99 55%,transparent 72%);pointer-events:none;animation:scat-cloud .3s ease-in-out infinite alternate}
+.scat__brawl[data-dir=left]{left:-14px}
+.scat__brawl i{position:absolute;font-style:normal;color:#c9a45c;font:13px/1 Tahoma,sans-serif;text-shadow:1px 1px 0 #07140a88;animation:scat-star .5s linear infinite}
+.scat__brawl i:nth-child(1){left:4px;top:2px}.scat__brawl i:nth-child(2){left:22px;top:-6px;animation-delay:.15s}.scat__brawl i:nth-child(3){left:34px;top:12px;animation-delay:.3s}
+@keyframes scat-cloud{from{scale:1 1}to{scale:1.12 .92}}
+@keyframes scat-star{0%{opacity:0;rotate:0deg}40%{opacity:1}100%{opacity:0;rotate:90deg}}
+@media (prefers-reduced-motion:reduce){.scat__brawl,.scat__brawl i,.scat__cat[data-anim=brawl] .scat__sprite{animation:none}}
