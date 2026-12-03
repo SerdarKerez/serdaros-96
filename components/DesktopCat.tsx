@@ -197,6 +197,22 @@ type CatProps = { name: string; coat: CoatId; storeKey: string; quips: L[]; star
 type DragApi = { start: () => void; move: (cx: number, cy: number) => void; end: (cx: number, cy: number) => void };
 const isFun = (m: string): m is Fun => (FUN as readonly string[]).includes(m);
 
+/* Console toy: kedi("roll") plays an animation on Kömür, kedi("yarn", "misafir") on the visitor's cat,
+   kedi() lists the animations. */
+const players = new Map<"komur" | "guest", (f: Fun) => void>();
+function installConsole() {
+  const w = window as unknown as Record<string, unknown>;
+  if (w.kedi) return;
+  w.kedi = (anim?: string, cat?: string) => {
+    if (!anim || !isFun(anim)) return "kedi(animasyon, kedi?) — animasyonlar: " + FUN.join(", ") + ' · kedi: "komur" (varsayılan) veya "misafir"';
+    const who = cat && /^(misafir|guest|2)$/i.test(cat) ? "guest" : "komur";
+    const play = players.get(who);
+    if (!play) return who === "guest" ? "Misafir kedisi yok: Misafir profilinden bir kedi seç." : "Kedi hazır değil.";
+    play(anim);
+    return "▶ " + anim;
+  };
+}
+
 function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
   const { lang, t } = useLang();
   const frames = framesFor(coat);
@@ -714,11 +730,14 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       },
     };
 
-    // dev only: window.__cat_cat("roll") / window.__cat_cat-guest("yarn") to preview an animation
-    const devKey = "__cat_" + storeKey;
-    if (process.env.NODE_ENV !== "production") {
-      (window as unknown as Record<string, unknown>)[devKey] = (f: Fun) => { perch = null; startFun(f, performance.now()); };
-    }
+    // console: kedi("roll") / kedi("yarn", "misafir")
+    const who = guest ? "guest" : "komur";
+    const player = (f: Fun) => {
+      if (mode === "drag" || mode === "fall") return;
+      startFun(f, performance.now()); // on a narrow window the moves stay within its edges
+    };
+    players.set(who, player);
+    installConsole();
 
     function onVis() { last = 0; loop(); }
     function onResize() {
@@ -744,10 +763,10 @@ function Cat({ name, coat, storeKey, quips, startAt, guest }: CatProps) {
       clickRef.current = () => {};
       eatRef.current = () => {};
       petRef.current = () => {};
-      if (process.env.NODE_ENV !== "production") delete (window as unknown as Record<string, unknown>)[devKey];
+      if (players.get(who) === player) players.delete(who);
       dragApi.current = { start() {}, move() {}, end() {} };
     };
-  }, [storeKey, startAt, say, addHearts]);
+  }, [storeKey, startAt, say, addHearts, guest]);
 
   const endPress = () => {
     const p = press.current;
